@@ -1,0 +1,136 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base de gfit (src/styles/global.css de gfit-generative-information-modeler), recortada a lo que usa el dashboard. */
+
+:root {
+  --text-hero: clamp(1.75rem, 1.25rem + 0.6vw, 2.25rem);
+  --dash-panel-w: clamp(23rem, 12rem + 14vw, 34rem);
+}
+
+@layer base {
+  html {
+    /* escritorio: la escala de gfit (80 %); en celular y tableta, más grande para que se lea sin zoom */
+    font-size: 80%;
+  }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  #root {
+    height: 100vh;
+    height: 100dvh;
+  }
+  button {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .panel {
+    background: var(--panel);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-glass);
+    box-shadow: var(--shadow-glass);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+      background: var(--glass-bg-solid);
+    }
+  }
+  .pressable {
+    transition:
+      transform var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease),
+      box-shadow var(--dur) var(--ease);
+  }
+  .pressable:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .sheet-in {
+    animation: sheet-in var(--dur-sheet) var(--ease-sheet);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  /* etiqueta de sección: mayúsculas pequeñas, como las cabeceras de gfit */
+  .eyebrow {
+    font-size: var(--text-caption);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .formula {
+    font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+    font-size: var(--text-caption);
+  }
+}
+
+@keyframes carga {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (max-width: 1023px) {
+  html {
+    font-size: 90%;
+  }
+}
+@media (max-width: 639px) {
+  html {
+    font-size: 100%;
+  }
+}

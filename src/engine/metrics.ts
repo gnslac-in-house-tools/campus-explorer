@@ -1,0 +1,444 @@
+// KPIs con su fórmula a la vista. Todo se calcula sobre los espacios visibles (filtros) y los parámetros.
+import { fmt, pct, ratio } from './format.ts'
+import { esEquipo } from './prepare.ts'
+import type { Params } from './params.ts'
+import type { Person, Space } from './types.ts'
+
+export type Estado = 'good' | 'warn' | 'crit'
+
+export interface Kpi {
+  id: string
+  label: string
+  value: number | null
+  display: string
+  unit: string
+  /** Línea corta bajo la cifra. */
+  sub: string
+  /** Fórmula en palabras. */
+  formula: string
+  /** La misma fórmula con los valores de la vista. */
+  sustitucion: string
+  estado?: Estado
+  estadoTexto?: string
+}
+
+export interface Agregados {
+  area: number
+  areaCat: Map<string, number>
+  areaWorkspace: number
+  areaDensidadTotal: number
+  areaVerificada: number
+  areaCaras: number
+  puestos: number
+  puestosVerificados: number
+  puestosPorValidar: Space[]
+  asientos: number
+  capColab: number
+  capSalas: number
+  capBooths: number
+  capTouchdown: number
+  capComedor: number
+  capPorValidar: number
+  personas: Person[]
+  pInd: number
+  asignados: number
+  flotantesUso: number
+  compartidos: number
+  flotantes: number
+  sinPersona: number
+  sobrecupos: Space[]
+  alertas: Space[]
+  espacios: number
+  completos: number
+  edificios: number
+}
+
+export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Set<string>): Agregados {
+  const ws = new Set(p.catWorkspace)
+  const col = new Set(p.catColaboracion)
+  const dt = new Set(p.catDensidadTotal)
+  const salas = new Set(p.salas)
+  const booths = new Set(p.booths)
+  const td = new Set(p.touchdown)
+  const com = new Set(p.comedores)
+  const g = new Set(vis.map((s) => s.guid))
+  const M = vis.filter((s) => s.cuentaArea)
+  const areaCat = new Map<string, number>()
+  let area = 0, areaWorkspace = 0, areaDensidadTotal = 0, areaVerificada = 0, areaCaras = 0
+  for (const s of M) {
+    area += s.area
+    areaCaras += s.areaCaras
+    areaCat.set(s.categoria, (areaCat.get(s.categoria) ?? 0) + s.area)
+    if (ws.has(s.categoria)) areaWorkspace += s.area
+    if (dt.has(s.categoria)) areaDensidadTotal += s.area
+    if (s.validacion === 'Completo') areaVerificada += s.area
+  }
+  let puestos = 0, puestosVerificados = 0, asientos = 0
+  let capColab = 0, capSalas = 0, capBooths = 0, capTouchdown = 0, capComedor = 0, capPorValidar = 0
+  let sinPersona = 0
+  for (const s of vis) {
+    puestos += s.puestos
+    if (s.validacion === 'Completo') puestosVerificados += s.puestos
+    if (!s.zona && s.asientos != null && !p.catExcluidas.includes(s.categoria)) asientos += s.asientos
+    sinPersona += Math.max(0, s.puestos - s.nCuarto)
+    if (!s.cuentaArea) continue
+    const c = s.capacidad ?? 0
+    if (col.has(s.categoria)) {
+      capColab += c
+      if (s.capacidad == null && s.asientosTxt === 'Por validar') capPorValidar++
+      if (salas.has(s.nombre)) capSalas += c
+      if (booths.has(s.nombre)) capBooths += c
+      if (td.has(s.nombre)) capTouchdown += c
+    }
+    if (com.has(s.nombre)) capComedor += c
+  }
+  const personas = people.filter((x) => x.enAlcance && x.sp && g.has(x.sp.guid) && (!grupos?.size || grupos.has(x.grupo)))
+  const pInd = personas.filter((x) => !x.errorUbicacion && ws.has(x.sp!.categoria)).length
+  return {
+    area,
+    areaCat,
+    areaWorkspace,
+    areaDensidadTotal,
+    areaVerificada,
+    areaCaras,
+    puestos,
+    puestosVerificados,
+    puestosPorValidar: vis.filter((s) => s.puestosPorValidar),
+    asientos,
+    capColab,
+    capSalas,
+    capBooths,
+    capTouchdown,
+    capComedor,
+    capPorValidar,
+    personas,
+    pInd,
+    asignados: personas.filter((x) => x.tipoUso === 'Asignado').length,
+    flotantesUso: personas.filter((x) => x.tipoUso === 'Flotante').length,
+    compartidos: personas.filter((x) => x.tipoUso === 'Compartido').length,
+    flotantes: personas.filter((x) => x.flotante).length,
+    sinPersona,
+    sobrecupos: vis.filter((s) => s.puestos > 0 && s.nAM > s.puestos),
+    alertas: vis.filter((s) => s.puestosPorValidar && s.nCuarto > 0),
+    espacios: vis.length,
+    completos: vis.filter((s) => s.validacion === 'Completo').length,
+    edificios: new Set(vis.map((s) => s.edificio)).size,
+  }
+}
+
+const refs = (r: { nombre: string; valor: number }[], f: (v: number) => string) => r.map((x) => `${x.nombre} ${f(x.valor)}`).join(' · ')
+
+/** Estado de persona : puesto (personas por puesto = pInd / puestos). */
+export function estadoPpp(pInd: number, puestos: number, p: Params): { estado?: Estado; texto: string } {
+  if (!puestos) return { texto: 'sin puestos' }
+  const r = pInd / puestos
+  if (r > 1 / p.presion) return { estado: 'crit', texto: 'presión' }
+  if (r <= 1 / p.holgura) return { estado: 'good', texto: 'holgura' }
+  return { estado: 'warn', texto: 'equilibrio' }
+}
+
+export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
+  const PU = a.puestos
+  const H = a.personas.length
+  const ppp = estadoPpp(a.pInd, PU, p)
+  const areaSocial = p.catSocial.reduce((t, c) => t + (a.areaCat.get(c) ?? 0), 0)
+  const list = (c: string[]) => c.join(' + ')
+  const k: Kpi[] = [
+    {
+      id: 'm2',
+      label: 'm² programados',
+      value: a.area,
+      display: fmt(a.area),
+      unit: 'm²',
+      sub: `${fmt(a.espacios)} espacios · área neta`,
+      formula: `Σ huella en planta (cara inferior) de los espacios visibles, sin zonas contenedoras (${p.zonasContenedoras.join(', ') || '—'}) ni ${list(p.catExcluidas) || '—'}`,
+      sustitucion: `Σ ${fmt(a.espacios)} espacios = ${fmt(a.area, 2)} m²  (si se sumaran todas las caras del sólido: ${fmt(a.areaCaras, 0)} m²)`,
+    },
+    {
+      id: 'puestos',
+      label: 'Puestos',
+      value: PU,
+      display: fmt(PU),
+      unit: '',
+      sub: `${fmt(a.asientos)} asientos en total${a.puestosPorValidar.length ? ` · ${a.puestosPorValidar.length} por validar` : ''}`,
+      formula: 'Σ puestos por espacio según la regla de su Nombre (1 fijo · = asientos · = máx(1, asientos) · 0)',
+      sustitucion: `Σ = ${fmt(PU)} puestos · asientos del levantamiento (todos los tipos) = ${fmt(a.asientos)}`,
+    },
+    {
+      id: 'densPuesto',
+      label: 'Densidad de puesto',
+      value: PU ? a.areaWorkspace / PU : null,
+      display: PU ? fmt(a.areaWorkspace / PU, 1) : '—',
+      unit: 'm²/puesto',
+      sub: `solo workspace · ${list(p.catWorkspace)}`,
+      formula: `Área de workspace (${list(p.catWorkspace)}) ÷ puestos`,
+      sustitucion: `${fmt(a.areaWorkspace, 0)} m² ÷ ${fmt(PU)} = ${PU ? fmt(a.areaWorkspace / PU, 2) : '—'} m²/puesto`,
+    },
+    {
+      id: 'densTotal',
+      label: 'Densidad total',
+      value: PU ? a.areaDensidadTotal / PU : null,
+      display: PU ? fmt(a.areaDensidadTotal / PU, 1) : '—',
+      unit: 'm²/puesto',
+      sub: `incl. colaboración y social · ref. ${refs(p.refDensidad, (v) => fmt(v))}`,
+      formula: `Área de ${list(p.catDensidadTotal)} ÷ puestos`,
+      sustitucion: `${fmt(a.areaDensidadTotal, 0)} m² ÷ ${fmt(PU)} = ${PU ? fmt(a.areaDensidadTotal / PU, 2) : '—'} m²/puesto · área programada ÷ puestos = ${PU ? fmt(a.area / PU, 2) : '—'}`,
+    },
+    {
+      id: 'colab',
+      label: 'Colaboración',
+      value: PU ? a.capColab / PU : null,
+      display: ratio(PU, a.capColab),
+      unit: '',
+      sub: `puesto : asiento colab. · ref. ${refs(p.refColaboracion, (v) => `1 : ${fmt(v, 1)}`)}`,
+      formula: `Puestos : asientos de ${list(p.catColaboracion)} (capacidad de ${p.capacidadNombres.length} tipos de espacio), normalizado a 1 puesto`,
+      sustitucion: `${fmt(PU)} : ${fmt(a.capColab)} → ${ratio(PU, a.capColab)} · salas ${fmt(a.capSalas)} · booths ${fmt(a.capBooths)} · touchdown ${fmt(a.capTouchdown)}${a.capPorValidar ? ` · ${a.capPorValidar} con capacidad por validar (cuentan 0)` : ''}`,
+    },
+    {
+      id: 'social',
+      label: 'Socialización',
+      value: a.area ? (100 * areaSocial) / a.area : null,
+      display: a.area ? fmt((100 * areaSocial) / a.area, 1) : '—',
+      unit: '% del área',
+      sub: `${PU ? fmt((100 * a.capComedor) / PU, 0) : '—'} % asientos de comedor por puesto · ref. ${refs(p.refSocial, (v) => `${fmt(v)} %`)}`,
+      formula: `Área ${list(p.catSocial)} ÷ área programada; y asientos de ${list(p.comedores)} ÷ puestos`,
+      sustitucion: `${fmt(areaSocial, 0)} ÷ ${fmt(a.area, 0)} m² = ${pct(areaSocial, a.area, 1)} · ${fmt(a.capComedor)} ÷ ${fmt(PU)} = ${pct(a.capComedor, PU, 1)}`,
+    },
+    {
+      id: 'personas',
+      label: 'Personas',
+      value: H,
+      display: fmt(H),
+      unit: '',
+      sub: 'con espacio identificado · no es asistencia',
+      formula: `Personas con Alcance ∈ {${p.alcanceIncluido.join(', ')}} ligadas a un espacio visible (incluye flotantes y errores de ubicación)`,
+      sustitucion: `${fmt(H)} personas (${fmt(a.personas.filter((x) => x.grupo === 'Administrativo').length)} administrativos · ${fmt(a.personas.filter((x) => x.grupo === 'Profesor').length)} académicos)`,
+    },
+    {
+      id: 'ppp',
+      label: 'Persona : puesto',
+      value: PU ? a.pInd / PU : null,
+      display: ratio(a.pInd, PU),
+      unit: '',
+      sub: ppp.texto,
+      estado: ppp.estado,
+      estadoTexto: ppp.texto,
+      formula: `Personas en espacios de workspace : puestos, normalizado a 1 persona. Holgura desde 1 : ${fmt(p.holgura, 2)}; presión por debajo de 1 : ${fmt(p.presion, 2)}`,
+      sustitucion: `${fmt(a.pInd)} : ${fmt(PU)} → ${ratio(a.pInd, PU)}`,
+    },
+    {
+      id: 'asig',
+      label: 'Asignación',
+      value: a.asignados + a.flotantesUso ? (100 * a.asignados) / (a.asignados + a.flotantesUso) : null,
+      display: a.asignados + a.flotantesUso ? fmt((100 * a.asignados) / (a.asignados + a.flotantesUso)) : '—',
+      unit: '% asignados',
+      sub: `asignados : flotantes ${ratio(a.asignados, a.flotantesUso)} · ref. ${refs(p.refAsignacion, (v) => `${fmt(v)} %`)}`,
+      formula: 'Tipo de uso «Asignado» ÷ (Asignado + Flotante). Compartido y sin dato quedan fuera',
+      sustitucion: `${fmt(a.asignados)} ÷ (${fmt(a.asignados)} + ${fmt(a.flotantesUso)}) = ${pct(a.asignados, a.asignados + a.flotantesUso)} · fuera: ${fmt(a.compartidos)} compartidos`,
+    },
+    {
+      id: 'flot',
+      label: '% flotantes',
+      value: H ? (100 * a.flotantes) / H : null,
+      display: H ? fmt((100 * a.flotantes) / H) : '—',
+      unit: '%',
+      sub: `${fmt(a.flotantes)} personas sin puesto fijo`,
+      formula: 'Personas marcadas Flotante ÷ personas',
+      sustitucion: `${fmt(a.flotantes)} ÷ ${fmt(H)} = ${pct(a.flotantes, H, 1)}`,
+    },
+    {
+      id: 'sinPersona',
+      label: 'Puestos sin persona',
+      value: a.sinPersona,
+      display: fmt(a.sinPersona),
+      unit: '',
+      sub: `de ${fmt(PU)} puestos · capacidad potencial`,
+      formula: 'Σ por espacio de máx(0, puestos − personas del cuarto)',
+      sustitucion: `Σ = ${fmt(a.sinPersona)} puestos`,
+    },
+    {
+      id: 'sobrecupos',
+      label: 'Sobrecupos',
+      value: a.sobrecupos.length,
+      display: fmt(a.sobrecupos.length),
+      unit: 'espacios',
+      sub: 'confianza Alta/Media · comparten o se turnan',
+      formula: 'Espacios donde las personas con confianza Alta o Media superan los puestos (hallazgo, no error)',
+      sustitucion: `${fmt(a.sobrecupos.length)} espacios`,
+    },
+    {
+      id: 'verificados',
+      label: 'Datos verificados',
+      value: a.area ? (100 * a.areaVerificada) / a.area : null,
+      display: a.area ? fmt((100 * a.areaVerificada) / a.area) : '—',
+      unit: '% del área',
+      sub: `${pct(a.puestosVerificados, PU)} de puestos · ${fmt(a.completos)}/${fmt(a.espacios)} espacios`,
+      formula: 'Área (y puestos) en espacios con Validación Completo ÷ total',
+      sustitucion: `${fmt(a.areaVerificada, 0)} ÷ ${fmt(a.area, 0)} m² = ${pct(a.areaVerificada, a.area, 1)} · ${fmt(a.puestosVerificados)} ÷ ${fmt(PU)} puestos`,
+    },
+  ]
+  return Object.fromEntries(k.map((x) => [x.id, x]))
+}
+
+/** Fila del modelo (espacios, puestos y su dato) */
+export const KPIS_PRINCIPALES = ['m2', 'puestos', 'densPuesto', 'densTotal', 'colab', 'social', 'verificados']
+/** Fila de colaboradores (personas) */
+export const KPIS_SECUNDARIOS = ['personas', 'ppp', 'asig', 'flot', 'sinPersona', 'sobrecupos']
+
+/* ---------------- Comparador de equipos (vicerrectoría o dirección) ---------------- */
+
+export interface FilaDepartamento {
+  nombre: string
+  direccion: string
+  personas: number
+  admin: number
+  acad: number
+  flotantes: number
+}
+
+export type NivelEquipo = 'vicerrectoria' | 'direccion'
+
+export interface FilaEquipo {
+  /** nombre del equipo: una vicerrectoría o una dirección */
+  equipo: string
+  /** vicerrectorías a las que pertenece (para su color y para filtrarla como «vicerrectoría|dirección») */
+  padres: string[]
+  personas: number
+  admin: number
+  acad: number
+  flotantes: number
+  departamentos: FilaDepartamento[]
+  direcciones: number
+  espacios: number
+  area: number
+  areaWorkspace: number
+  puestos: number
+  pInd: number
+  capColab: number
+  edificios: string[]
+  compartidos: number
+  /** espacios del equipo con algún campo Por validar */
+  porValidar: number
+}
+
+/**
+ * Personas, m² y puestos por equipo (vicerrectoría o dirección). Las personas cuentan en el equipo de la base; el área
+ * y los puestos son los de los espacios marcados con ese equipo. Un espacio de varios cuenta completo en cada uno o
+ * repartido en partes iguales, según el parámetro «compartidos». Sin ranking: cada columna se ordena por separado.
+ */
+export function porEquipo(vis: Space[], people: Person[], p: Params, grupos?: Set<string>, nivel: NivelEquipo = 'vicerrectoria'): FilaEquipo[] {
+  const dir = nivel === 'direccion'
+  const ws = new Set(p.catWorkspace)
+  const col = new Set(p.catColaboracion)
+  const g = new Set(vis.map((s) => s.guid))
+  const T = new Map<string, FilaEquipo & { deps: Map<string, FilaDepartamento>; dirs: Set<string>; eds: Set<string>; vrs: Map<string, number> }>()
+  const get = (equipo: string) => {
+    let t = T.get(equipo)
+    if (!t) {
+      t = { equipo, padres: [], personas: 0, admin: 0, acad: 0, flotantes: 0, departamentos: [], direcciones: 0, espacios: 0, area: 0, areaWorkspace: 0, puestos: 0, pInd: 0, capColab: 0, edificios: [], compartidos: 0, porValidar: 0, deps: new Map(), dirs: new Set(), eds: new Set(), vrs: new Map() }
+      T.set(equipo, t)
+    }
+    return t
+  }
+  const padre = (t: { vrs: Map<string, number> }, vr: string) => esEquipo(vr) && t.vrs.set(vr, (t.vrs.get(vr) ?? 0) + 1)
+  for (const s of vis) {
+    const eqs = (dir ? s.dirT : s.vrT).filter(esEquipo)
+    if (!eqs.length) continue
+    const w = p.compartidos === 'repartido' ? 1 / eqs.length : 1
+    for (const eq of eqs) {
+      const t = get(eq)
+      for (const vr of s.vrT) padre(t, vr)
+      t.espacios++
+      if (eqs.length > 1) t.compartidos++
+      if (s.validacion === 'Por validar') t.porValidar++
+      t.puestos += s.puestos * w
+      if (s.cuentaArea) {
+        t.area += s.area * w
+        if (ws.has(s.categoria)) t.areaWorkspace += s.area * w
+        if (col.has(s.categoria)) t.capColab += (s.capacidad ?? 0) * w
+      }
+      t.eds.add(s.edificio)
+    }
+  }
+  for (const x of people) {
+    if (!x.enAlcance || !x.sp || !g.has(x.sp.guid) || (grupos?.size && !grupos.has(x.grupo))) continue
+    const eq = dir ? x.direccion : x.vicerrectoria
+    if (!eq || !esEquipo(eq)) continue
+    const t = get(eq)
+    if (x.vicerrectoria) padre(t, x.vicerrectoria)
+    t.personas++
+    if (x.grupo === 'Administrativo') t.admin++
+    else if (x.grupo === 'Profesor') t.acad++
+    if (x.flotante) t.flotantes++
+    if (!x.errorUbicacion && ws.has(x.sp.categoria)) t.pInd++
+    t.eds.add(x.sp.edificio)
+    if (x.direccion) t.dirs.add(x.direccion)
+    const dk = x.departamento || '(sin departamento)'
+    let d = t.deps.get(dk)
+    if (!d) {
+      d = { nombre: dk, direccion: x.direccion, personas: 0, admin: 0, acad: 0, flotantes: 0 }
+      t.deps.set(dk, d)
+    }
+    d.personas++
+    if (x.grupo === 'Administrativo') d.admin++
+    else if (x.grupo === 'Profesor') d.acad++
+    if (x.flotante) d.flotantes++
+  }
+  return [...T.values()]
+    .map(({ deps, dirs, eds, vrs, ...t }) => ({
+      ...t,
+      padres: dir ? [...vrs.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v) : [t.equipo],
+      departamentos: [...deps.values()].sort((a, b) => b.personas - a.personas || a.nombre.localeCompare(b.nombre)),
+      direcciones: dirs.size,
+      edificios: [...eds],
+    }))
+    .sort((a, b) => b.personas - a.personas || b.area - a.area)
+}
+
+/* ---------------- Edificio × nivel ---------------- */
+
+export interface Celda {
+  area: number
+  espacios: number
+  puestos: number
+  personas: number
+  pInd: number
+  capColab: number
+  flotantes: number
+  sobrecupos: number
+}
+
+export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?: Set<string>) {
+  const ws = new Set(p.catWorkspace)
+  const col = new Set(p.catColaboracion)
+  const nueva = (): Celda => ({ area: 0, espacios: 0, puestos: 0, personas: 0, pInd: 0, capColab: 0, flotantes: 0, sobrecupos: 0 })
+  const G = new Map<string, Celda>()
+  const T = new Map<string, Celda>()
+  const niveles = new Map<string, number>()
+  const cells = (b: string, n: string) => {
+    const k = `${b}|${n}`
+    if (!G.has(k)) G.set(k, nueva())
+    if (!T.has(b)) T.set(b, nueva())
+    return [G.get(k)!, T.get(b)!]
+  }
+  for (const s of vis) {
+    niveles.set(s.nivel, Math.min(niveles.get(s.nivel) ?? 99, s.nivelOrden))
+    for (const c of cells(s.edificio, s.nivel)) {
+      c.espacios++
+      if (s.cuentaArea) c.area += s.area
+      c.puestos += s.puestos
+      if (s.cuentaArea && col.has(s.categoria)) c.capColab += s.capacidad ?? 0
+      if (s.puestos > 0 && s.nAM > s.puestos) c.sobrecupos++
+    }
+  }
+  const g = new Set(vis.map((s) => s.guid))
+  for (const x of people) {
+    if (!x.enAlcance || !x.sp || !g.has(x.sp.guid) || (grupos?.size && !grupos.has(x.grupo))) continue
+    for (const c of cells(x.sp.edificio, x.sp.nivel)) {
+      c.personas++
+      if (x.flotante) c.flotantes++
+      if (!x.errorUbicacion && ws.has(x.sp.categoria)) c.pInd++
+    }
+  }
+  return { G, T, niveles }
+}
