@@ -1,5 +1,5 @@
 // Parámetros de la calculadora: todas las reglas y supuestos que mueven los KPIs.
-// Los valores por defecto son las decisiones registradas en la etapa de Discovery.
+// Los valores por defecto son las decisiones registradas en la etapa de Discovery
 // y las de la reunión del 2026-12-02 (dos densidades, criterio de personas con espacio identificado).
 import type { ReglaPuesto } from './types.ts'
 
