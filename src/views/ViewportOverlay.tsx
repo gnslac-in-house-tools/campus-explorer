@@ -6,7 +6,7 @@ import { useLeyendaFiltro, useVista, useVrFoco } from '../state/derived.ts'
 import { ordenEdificios } from '../engine/params.ts'
 import { leyendaResaltado, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
 import { fmt } from '../engine/format.ts'
-import { BarButton, Icon, Segmented } from './controls.tsx'
+import { BarButton, Icon, Segmented, Selector } from './controls.tsx'
 import { encuadreDe, useEncuadre } from './scene/Viewport3D.tsx'
 import { useEncuadrePlanta } from './plan/encuadrePlanta.ts'
 
@@ -52,7 +52,8 @@ function NavEdificios() {
           </span>
         </button>
         <span className="flex items-center gap-1.5 rounded-control pl-2 hover:bg-hover">
-          {foco && <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: edificioVar(foco) }} />}
+          {/* el cuadrito siempre ocupa su lugar (transparente sin edificio): que aparezca no mueve «Conjunto» */}
+          <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: foco ? edificioVar(foco) : 'transparent' }} />
           <select value={multi ? MULTI : foco ?? ''} onChange={(e) => e.target.value !== MULTI && enfocar(e.target.value || null)} aria-label="Edificio" className="h-[30px] max-w-[11rem] bg-transparent pr-1 text-label font-medium max-[420px]:max-w-[7.5rem]">
             <option value="">Planta de conjunto</option>
             {multi && <option value={MULTI}>{`${n} edificios`}</option>}
@@ -91,24 +92,7 @@ export function BarraVisor() {
         </div>
         <div className="no-scrollbar -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 overflow-x-auto px-2 [mask-image:linear-gradient(to_right,black_88%,transparent)] lg:contents">
           {/* color: un selector compacto (siete botones a la vista hacían ruido) */}
-          <label className="pressable relative flex h-[30px] shrink-0 items-center gap-1.5 rounded-control pl-2.5 pr-7 text-label hover:bg-hover">
-            <span className="text-ink-secondary">Color</span>
-            <select
-              value={colorBy}
-              onChange={(e) => set({ colorBy: e.target.value as ColorBy })}
-              aria-label="Color por"
-              className="cursor-pointer appearance-none bg-transparent font-medium text-ink outline-none [field-sizing:content]"
-            >
-              {COLORES.map((c) => (
-                <option key={c.value} value={c.value} title={c.title}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <span aria-hidden className="pointer-events-none absolute right-2 text-ink-secondary">
-              <Icon name="chevron" size={14} />
-            </span>
-          </label>
+          <Selector size="md" etiqueta="Color" label="Color por" value={colorBy} onChange={(c) => set({ colorBy: c })} options={COLORES} />
           <Segmented
             label="Vista"
             size="sm"

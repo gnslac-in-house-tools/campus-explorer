@@ -131,7 +131,10 @@ function TopBar() {
         />
         <BarButton label={nFiltros ? `Filtros: ${nFiltros} ${nFiltros === 1 ? 'activo' : 'activos'}` : 'Filtros'} active={filtrosAbiertos} onClick={() => set({ filtrosAbiertos: !filtrosAbiertos })} disabled={!data}>
           <Icon name="filter" /> <span className="hidden lg:inline">Filtros</span>
-          {nFiltros > 0 && <span className={`num grid h-[18px] min-w-[18px] place-items-center rounded-pill px-1 text-caption ${filtrosAbiertos ? 'bg-on-ink text-ink' : 'bg-ink text-on-ink'}`}>{nFiltros}</span>}
+          {/* la insignia flota sobre la esquina: que aparezca no ensancha el botón ni mueve la barra */}
+          {nFiltros > 0 && (
+            <span className="num pointer-events-none absolute -right-1 -top-1 grid h-[16px] min-w-[16px] place-items-center rounded-pill bg-ink px-1 text-[0.6875rem] font-semibold text-on-ink">{nFiltros}</span>
+          )}
         </BarButton>
         <BarButton label="Calculadora de KPIs" active={calc} onClick={() => set({ calculadora: !calc })} disabled={!data}>
           <Icon name="calc" /> <span className="hidden lg:inline">Calculadora</span>
@@ -241,7 +244,7 @@ function Cuerpo() {
         <aside
           id="panel-lateral"
           aria-label={tab === 'vicerrectorias' ? 'Vicerrectorías' : tab === 'empleados' ? 'Empleados' : 'Tablero del modelo'}
-          className="panel shrink-0 overflow-x-hidden lg:w-[calc((100%-var(--gutter))/4)] lg:overflow-y-auto"
+          className="panel shrink-0 overflow-x-hidden [scrollbar-gutter:stable] lg:w-[calc((100%-var(--gutter))/4)] lg:overflow-y-auto"
           style={anilloFoco(foco)}
         >
           <PestanasPanel />

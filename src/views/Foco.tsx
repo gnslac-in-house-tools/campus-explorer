@@ -37,7 +37,15 @@ export const anilloFoco = (foco: string | null): CSSProperties | undefined =>
 export function EtiquetaFoco({ variante }: { variante: 'celda' | 'barra' }) {
   const foco = useFoco()
   const enfocar = useApp((s) => s.enfocar)
-  if (!foco) return null
+  // la barra del panel siempre ocupa su renglón (sin edificio: «Stats del conjunto»), para que aparecer no empuje el panel
+  if (!foco && variante === 'celda') return null
+  if (!foco)
+    return (
+      <div role="status" className="sticky top-0 z-10 flex h-[41px] items-center gap-2 border-b border-separator bg-panel px-panel-pad">
+        <span aria-hidden className="h-2.5 w-2.5 rounded-[3px] bg-fill" />
+        <span className="text-label text-ink-secondary">Stats del conjunto</span>
+      </div>
+    )
   const quitar = (
     <button
       onClick={() => enfocar(null)}
@@ -60,7 +68,7 @@ export function EtiquetaFoco({ variante }: { variante: 'celda' | 'barra' }) {
       </div>
     )
   return (
-    <div role="status" className="sticky top-0 z-10 flex items-center gap-2 border-b border-separator bg-panel px-panel-pad py-2">
+    <div role="status" className="sticky top-0 z-10 flex h-[41px] items-center gap-2 border-b border-separator bg-panel px-panel-pad">
       <span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: edificioVar(foco) }} />
       <span className="text-label">
         Stats de <b className="font-semibold">{nombreEdificio(foco)}</b>

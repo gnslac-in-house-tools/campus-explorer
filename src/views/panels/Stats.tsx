@@ -534,7 +534,8 @@ function Lista({ marcas, medida, total, elegir, hover, barra }: GraficaProps & {
   return (
     <div>
       <Encabezado barra={barra} />
-      <ul className={`${barra ? 'max-h-[26rem]' : 'max-h-[14rem]'} overflow-y-auto`} aria-label="Valores por elemento">
+      {/* alto fijo junto a la gráfica: menos filas no encogen la sección ni mueven lo de abajo */}
+      <ul className={`${barra ? 'h-[18rem]' : 'h-[14rem]'} overflow-y-auto`} aria-label="Valores por elemento">
         {marcas.map((m) =>
           m.hijos ? (
             <li key={m.n.key}>

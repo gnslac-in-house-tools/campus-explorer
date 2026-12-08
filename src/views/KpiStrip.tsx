@@ -66,7 +66,8 @@ function useInfo() {
 }
 
 function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acento?: boolean; compacta?: boolean }) {
-  const avance = acento && k.value != null ? Math.max(0, Math.min(100, k.value)) : null
+  // la barra de avance siempre está en su celda (vacía sin dato), para que la franja no cambie de alto
+  const avance = acento ? (k.value != null ? Math.max(0, Math.min(100, k.value)) : 0) : null
   const { ref, abierta, props } = useInfo()
   const info = abierta && ref.current && <InfoKpi k={k} ancla={ref.current} />
   // compacta: una sola línea (nombre, cifra y unidad), un tercio de la altura de las celdas del modelo
@@ -136,12 +137,14 @@ function Alcance() {
   const detalle = sel ? sel.nombre : alc ? alc.detalle : 'sin filtros'
   const quitar = sel ? () => set({ seleccion: null }) : alc ? limpiar : null
   return (
-    <div className="col-span-full flex shrink-0 items-center gap-2 bg-panel px-4 py-2.5 lg:max-w-[17rem]" role="status" aria-live="polite">
+    // ancho fijo en escritorio: cambiar de «Todo el campus» a un nombre largo no recorre las cifras de al lado
+    <div className="col-span-full flex shrink-0 items-center gap-2 bg-panel px-4 py-2.5 lg:w-[13rem]" role="status" aria-live="polite">
       <span aria-hidden className="h-[34px] w-1 shrink-0 rounded-pill" style={{ background: color }} />
       <div className="flex min-w-0 flex-col">
         <span className="eyebrow">{eyebrow}</span>
         <span className="truncate text-headline">{titulo}</span>
-        {detalle && <span className="truncate text-caption text-ink-secondary">{detalle}</span>}
+        {/* el renglón del detalle siempre existe (vacío si no hay): la franja no cambia de alto */}
+        <span className="truncate text-caption text-ink-secondary">{detalle || '\u00a0'}</span>
       </div>
       {quitar && (
         <button
@@ -175,7 +178,7 @@ export function KpiStrip() {
         id="kpis-colaboradores"
         className="grid grid-cols-2 gap-px border-t border-separator bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:overflow-x-auto lg:bg-panel-sunken lg:no-scrollbar [&>button]:bg-panel-sunken"
       >
-        <div className={`col-span-full flex shrink-0 items-center gap-2 bg-panel-sunken px-4 lg:w-[17rem] lg:max-w-[17rem] ${mas ? 'py-1.5 lg:py-0' : 'py-1.5'}`}>
+        <div className={`col-span-full flex shrink-0 items-center gap-2 bg-panel-sunken px-4 lg:w-[13rem] ${mas ? 'py-1.5 lg:py-0' : 'py-1.5'}`}>
           <Icon name="people" size={mas ? 16 : 14} />
           {/* la aclaración (de dónde salen y que no es asistencia) va al pasar el puntero, no a la vista */}
           <span className="eyebrow cursor-help" title="Personas de la capa Empleados, por nivel. No es asistencia.">

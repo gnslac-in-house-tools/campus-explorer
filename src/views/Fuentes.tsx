@@ -79,9 +79,10 @@ export function IndicadorGuardado() {
         ? (error ?? 'La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan')
         : `Archivo de proyecto: ${ARCHIVO_PROYECTO}`
   return (
-    <span role="status" title={title} className={`inline-flex items-center gap-1 whitespace-nowrap px-1 text-caption ${malo ? 'text-status-over' : 'text-ink-secondary'}`}>
+    // ancho fijo: «Guardado» ↔ «Guardando…» no mueve los botones de la barra (el texto completo, en el title)
+    <span role="status" title={title ?? e.texto} className={`inline-flex w-[7rem] items-center gap-1 whitespace-nowrap px-1 text-caption ${malo ? 'text-status-over' : 'text-ink-secondary'}`}>
       <Icon name={e.icono} size={13} />
-      <span>{e.texto}</span>
+      <span className="min-w-0 truncate">{e.texto}</span>
     </span>
   )
 }

@@ -44,7 +44,7 @@ export function Segmented<T extends string>({
 
 /**
  * Selector compacto «Etiqueta Valor ⌄» para listas largas de opciones (en vez de un segmentado con todas a la vista).
- * Mide lo que mide la opción elegida.
+ * Mide siempre lo que su opción más larga: cambiar de opción no mueve lo que está a su lado.
  */
 export function Selector<T extends string>({
   etiqueta,
@@ -52,30 +52,41 @@ export function Selector<T extends string>({
   value,
   options,
   onChange,
+  size = 'sm',
 }: {
   etiqueta: string
   label: string
   value: T
   options: { value: T; label: string; title?: string }[]
   onChange: (v: T) => void
+  size?: 'sm' | 'md'
 }) {
+  const md = size === 'md'
   return (
-    <label className="pressable relative inline-flex h-[28px] w-fit shrink-0 items-center gap-1.5 rounded-control pl-2 pr-6 text-caption hover:bg-hover">
+    <label className={`pressable relative inline-flex w-fit shrink-0 items-center gap-1.5 rounded-control hover:bg-hover ${md ? 'h-[30px] pl-2.5 pr-7 text-label' : 'h-[28px] pl-2 pr-6 text-caption'}`}>
       <span className="text-ink-secondary">{etiqueta}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        aria-label={label}
-        className="cursor-pointer appearance-none bg-transparent font-medium text-ink outline-none [field-sizing:content]"
-      >
+      {/* el ancho: todas las opciones en la misma celda, invisibles; el selector ocupa la más ancha */}
+      <span className="inline-grid">
         {options.map((o) => (
-          <option key={o.value} value={o.value} title={o.title}>
+          <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 whitespace-nowrap font-medium">
             {o.label}
-          </option>
+          </span>
         ))}
-      </select>
-      <span aria-hidden className="pointer-events-none absolute right-1.5 text-ink-secondary">
-        <Icon name="chevron" size={13} />
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value as T)}
+          aria-label={label}
+          className="col-start-1 row-start-1 w-full cursor-pointer appearance-none bg-transparent font-medium text-ink outline-none"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value} title={o.title}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
+      <span aria-hidden className={`pointer-events-none absolute text-ink-secondary ${md ? 'right-2' : 'right-1.5'}`}>
+        <Icon name="chevron" size={md ? 14 : 13} />
       </span>
     </label>
   )
@@ -133,7 +144,7 @@ export function BarButton({
       title={label}
       aria-pressed={active}
       disabled={disabled}
-      className={`pressable inline-flex h-[32px] min-w-[32px] items-center justify-center gap-1.5 rounded-control px-2 text-label font-medium ${
+      className={`pressable relative inline-flex h-[32px] min-w-[32px] items-center justify-center gap-1.5 rounded-control px-2 text-label font-medium ${
         active ? 'bg-hover text-ink' : 'text-ink hover:bg-hover'
       } disabled:opacity-40`}
     >
