@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ARCHIVO_PROYECTO } from '../io/carpeta.ts'
+import { ARCHIVO_PROYECTO, ErrorSoloLectura } from '../io/carpeta.ts'
 import { carpetaEnMemoria } from '../io/carpetaMemoria.ts'
 import { cargarProyecto } from '../io/proyectoArchivo.ts'
 import { escribirProyecto, proyectoVacio } from '../engine/datos/proyecto.ts'
 import { useProyecto } from './proyecto.ts'
+import { guardarAutor } from './guardado.ts'
 
 const texto = async (c: ReturnType<typeof carpetaEnMemoria>, n: string) => new TextDecoder().decode(await c.leer(n))
 const conCapa = (nombre: string) => (p: ReturnType<typeof proyectoVacio>) => ({
@@ -54,6 +55,48 @@ describe('store del proyecto', () => {
     await vi.advanceTimersByTimeAsync(600)
     expect(useProyecto.getState().guardado).toBe('solo-lectura')
     expect(await c.fecha(ARCHIVO_PROYECTO)).toBeNull()
+  })
+
+  it('si el sistema no deja escribir (carpeta abierta con permiso del navegador), pasa a solo lectura y no reintenta', async () => {
+    const c = carpetaEnMemoria({})
+    const escribir = vi.fn(async () => {
+      throw new ErrorSoloLectura('El sistema no deja escribir en esta carpeta (solo lectura): los cambios se quedan en esta pestaña y no se guardan')
+    })
+    await useProyecto.getState().abrir({ ...c, escribible: true, escribir })
+    expect(useProyecto.getState().guardado).toBe('ok')
+    useProyecto.getState().cambiar(conCapa('x'), 'Capa x')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(useProyecto.getState().guardado).toBe('solo-lectura')
+    expect(useProyecto.getState().errorGuardado).toMatch(/^El sistema no deja escribir/)
+    useProyecto.getState().cambiar(conCapa('y'), 'Capa y')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(escribir).toHaveBeenCalledTimes(1)
+    expect(useProyecto.getState().guardado).toBe('solo-lectura')
+  })
+
+  it('anotar el modelo leído al abrir no escribe el archivo ni agrega un paso de deshacer; va con el primer cambio', async () => {
+    const c = carpetaEnMemoria({})
+    await useProyecto.getState().abrir(c)
+    useProyecto.getState().anotarModelo({ archivo: 'campus.3dm', huella: 'h1' })
+    expect(useProyecto.getState().h.presente.modelo).toEqual({ archivo: 'campus.3dm', huella: 'h1' })
+    expect(useProyecto.getState().h.pasado).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(await c.fecha(ARCHIVO_PROYECTO)).toBeNull()
+    useProyecto.getState().cambiar(conCapa('x'), 'Capa x')
+    useProyecto.getState().deshacer()
+    // deshacer quita la capa, no el modelo
+    expect(useProyecto.getState().h.presente.modelo?.archivo).toBe('campus.3dm')
+    await vi.advanceTimersByTimeAsync(600)
+    expect((await cargarProyecto(c))?.proyecto.modelo).toEqual({ archivo: 'campus.3dm', huella: 'h1' })
+  })
+
+  it('guarda quién hizo el cambio en revision.autor (el nombre que se usó al aprobar en este navegador)', async () => {
+    const c = carpetaEnMemoria({})
+    await useProyecto.getState().abrir(c)
+    guardarAutor('Ana')
+    useProyecto.getState().cambiar(conCapa('x'), 'Capa x')
+    await vi.advanceTimersByTimeAsync(600)
+    expect((await cargarProyecto(c))?.proyecto.revision.autor).toBe('Ana')
   })
 
   it('deshacer restaura el proyecto anterior y programa un guardado', async () => {

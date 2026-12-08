@@ -3,6 +3,7 @@
 // «Quién aprueba» (el autor se recuerda en este navegador).
 import { useEffect, useState, type ReactNode } from 'react'
 import { useApp } from '../../state/store.ts'
+import { autorGuardado, guardarAutor } from '../../state/guardado.ts'
 import type { Liga } from '../../engine/datos/proyecto.ts'
 import type { Vista } from '../../engine/datos/recetas.ts'
 import { useEncuadre } from '../scene/Viewport3D.tsx'
@@ -31,21 +32,7 @@ export function verEspacio(guid: string) {
   useEncuadre.getState().pedir({ tipo: 'espacio', key: guid })
 }
 
-const LLAVE_AUTOR = 'campus.autor'
-function autorGuardado(): string {
-  try {
-    return localStorage.getItem(LLAVE_AUTOR) ?? ''
-  } catch {
-    return '' // sin almacenamiento: se pide cada vez
-  }
-}
-export function guardarAutor(a: string) {
-  try {
-    localStorage.setItem(LLAVE_AUTOR, a)
-  } catch {
-    // sin almacenamiento: se pedirá otra vez
-  }
-}
+export { guardarAutor }
 
 /** El nombre de quien aprueba (el último que se usó en este navegador) y si se está editando. */
 export function useAutor() {
@@ -69,7 +56,7 @@ export function QuienAprueba({ a, onEnter }: { a: ReturnType<typeof useAutor>; o
             aria-label="Tu nombre"
             className={`${CAMPO} w-full max-w-xs py-1.5`}
           />
-          <p className="text-caption text-ink-secondary">Queda en el archivo de proyecto con la fecha. Se recuerda en este navegador.</p>
+          <p className="text-caption text-ink-secondary">Queda en el archivo de proyecto con la fecha (y como autor de lo que guardes). Se recuerda en este navegador.</p>
         </>
       ) : (
         <p className="text-label">

@@ -137,6 +137,11 @@ describe('estadoLiga', () => {
     expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, null)).toBe('aprobada')
     expect(estadoLiga(aprobada('otra'), vista, null)).toBe('aprobada')
   })
+  it('una liga de una capa de conteo desajustada (fuente quitada, nivel sin geometría) está desactualizada', () => {
+    expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, 'm', true)).toBe('desactualizada')
+    expect(estadoLiga(aprobada('x'), null, null, true)).toBe('desactualizada')
+    expect(estadoLiga(base, vista, 'm', true)).toBe('pendiente')
+  })
 })
 
 describe('espacios de la liga de conteo', () => {
@@ -160,5 +165,17 @@ describe('espacios de la liga de conteo', () => {
   it('valores distintos de una propiedad (sin vacíos, ordenados)', () => {
     expect(valoresDePropiedad(es, 'Nivel')).toEqual(['N1', 'N2'])
     expect(valoresDePropiedad(es, 'Zona')).toEqual(['Norte'])
+  })
+})
+
+describe('la capa «Espacios» nunca escribe Edificio, Nivel ni ID', () => {
+  it('un resultado guardado (archivo viejo) con esos campos no los aplica ni los lista', () => {
+    const spaces = [espacio('g1', { ID: '1', Edificio: '6', Nivel: 'N3', Nombre: 'Sala' })]
+    const r = resultado({ g1: { ID: '9', Edificio: 'Edificio 6', Nivel: '3', Nombre: 'Oficina' } })
+    const out = aplicarCapaEspacios(spaces, r)
+    expect(out[0].attrs).toMatchObject({ ID: '1', Edificio: '6', Nivel: 'N3', Nombre: 'Oficina' })
+    expect(anteriorDe(out[0].attrs)).toEqual({ Nombre: 'Sala' })
+    const l = aprobadaCon({ id: 'a' }, r)
+    expect(caracteristicasDe('g1', out[0].attrs, [l], CAPAS).map((c) => c.campo)).toEqual(['Nombre'])
   })
 })

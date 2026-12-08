@@ -5,7 +5,8 @@ import type { Carpeta } from '../io/carpeta.ts'
 import { cargarProyecto, guardarCopia, guardarProyecto } from '../io/proyectoArchivo.ts'
 import { proyectoVacio, type Proyecto } from '../engine/datos/proyecto.ts'
 import { leerTabla, type Tabla } from '../engine/datos/tabla.ts'
-import { deshacer, hacer, historial, rehacer, type Historial } from '../engine/datos/historial.ts'
+import { deshacer, enTodos, hacer, historial, rehacer, type Historial } from '../engine/datos/historial.ts'
+import { autorGuardado } from './guardado.ts'
 
 export type EstadoGuardado = 'ok' | 'guardando' | 'cambio-externo' | 'solo-lectura' | 'error'
 
@@ -29,6 +30,11 @@ export interface EstadoProyecto {
   abrir(c: Carpeta): Promise<void>
   cargarTabla(madreId: string, t: Tabla): void
   cambiar(fn: (p: Proyecto) => Proyecto, etiqueta: string): void
+  /**
+   * Anota el modelo que se leyó (archivo y huella) sin paso de deshacer y sin guardar: abrir una carpeta no escribe
+   * el archivo de proyecto; el modelo va con el primer cambio real.
+   */
+  anotarModelo(modelo: Proyecto['modelo']): void
   deshacer(): void
   rehacer(): void
   recargarExterno(): Promise<void>
@@ -55,7 +61,8 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const useProyecto = create<EstadoProyecto>()((set, get) => {
   function programarGuardado() {
     const { carpeta, guardado } = get()
-    if (!carpeta || !carpeta.escribible || guardado === 'cambio-externo') return
+    // solo lectura: la carpeta o el sistema no dejan escribir; no se vuelve a intentar
+    if (!carpeta || !carpeta.escribible || guardado === 'cambio-externo' || guardado === 'solo-lectura') return
     if (temporizador !== null) clearTimeout(temporizador)
     temporizador = setTimeout(() => {
       temporizador = null
@@ -69,17 +76,18 @@ export const useProyecto = create<EstadoProyecto>()((set, get) => {
       return
     }
     const { carpeta, h, fechaProyecto, revisionArchivo, guardado } = get()
-    if (!carpeta || !carpeta.escribible || guardado === 'cambio-externo') return
+    if (!carpeta || !carpeta.escribible || guardado === 'cambio-externo' || guardado === 'solo-lectura') return
     const gen = generacion
     guardando = true
     set({ guardado: 'guardando', errorGuardado: null })
     try {
-      // La revisión que se escribe es siempre la del archivo + 1, aunque deshagamos a un estado más viejo.
-      const p: Proyecto = { ...h.presente, revision: { ...h.presente.revision, n: revisionArchivo } }
+      // La revisión que se escribe es siempre la del archivo + 1, aunque deshagamos a un estado más viejo. El autor es
+      // el nombre que se usa al aprobar en este navegador ('' si nunca se escribió).
+      const p: Proyecto = { ...h.presente, revision: { ...h.presente.revision, n: revisionArchivo, autor: autorGuardado() } }
       const r = await guardarProyecto(carpeta, p, fechaProyecto)
       if (gen !== generacion) return
       if (r.ok) set({ fechaProyecto: r.fecha, revisionArchivo: revisionArchivo + 1, guardado: 'ok' })
-      else set({ guardado: r.motivo })
+      else set({ guardado: r.motivo, errorGuardado: r.mensaje ?? null })
     } catch (e) {
       if (gen === generacion) set({ guardado: 'error', errorGuardado: mensaje(e) })
     } finally {
@@ -142,6 +150,10 @@ export const useProyecto = create<EstadoProyecto>()((set, get) => {
       programarGuardado()
     },
 
+    anotarModelo(modelo) {
+      set((s) => ({ h: enTodos(s.h, (p) => ({ ...p, modelo })) }))
+    },
+
     deshacer() {
       const h = deshacer(get().h)
       if (h === get().h) return
@@ -165,7 +177,7 @@ export const useProyecto = create<EstadoProyecto>()((set, get) => {
       const { carpeta, h } = get()
       if (!carpeta) return
       try {
-        const nombre = await guardarCopia(carpeta, h.presente, new Date())
+        const nombre = await guardarCopia(carpeta, { ...h.presente, revision: { ...h.presente.revision, autor: autorGuardado() } }, new Date())
         await get().recargarExterno()
         set({ ultimaCopia: nombre })
       } catch (e) {

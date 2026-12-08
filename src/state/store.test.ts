@@ -85,7 +85,7 @@ describe('capa «Espacios» en el tablero', () => {
 
 describe('capa «Empleados» en el tablero', () => {
   const r = {
-    niveles: { 'T|N1': { clave: 'T|N1', valores: { Edificio: 'T', Nivel: 'N1' }, total: 1, porSubrama: {}, flotantes: 1, conGranular: 0, resumen: {} } },
+    niveles: { 'T|N1': { clave: 'T|N1', valores: { Edificio: 'T', Nivel: 'N1' }, total: 1, porSubrama: {}, flotantes: 1, conGranular: 0 } },
     granular: {},
     filas: { P1: { nivel: 'T|N1', espacios: [], subramas: ['s1'], flotante: true } },
     faltantes: [],
@@ -96,13 +96,15 @@ describe('capa «Empleados» en el tablero', () => {
     decisiones: [], multiEspacio: {},
     aprobada: { fecha: '2026-12-01T00:00:00.000Z', autor: '', huellaDatos: '', llavesFilas: [], resultado: r },
   }
+  // la sub-rama de la liga: sin ella la liga ya no es fuente de la capa
+  const s1 = { id: 's1', rama: 'r1', nombre: 'Grupo A', filtros: {}, filasOcultas: [] as string[] }
 
   it('aprobar una liga de conteo llena las personas; deshacer las quita', async () => {
     await useProyecto.getState().abrir(carpetaEnMemoria({}))
     const base = { spaces: [], people: [] } as unknown as Dataset
     useApp.setState({ dataSinCapas: base, data: conCapas(base, useProyecto.getState().h.presente, {}) })
     expect(useApp.getState().data?.people).toEqual([])
-    useProyecto.getState().cambiar((p) => ({ ...p, ligas: [...p.ligas, liga] }), 'Aprobar liga')
+    useProyecto.getState().cambiar((p) => ({ ...p, subramas: [...p.subramas, s1], ligas: [...p.ligas, liga] }), 'Aprobar liga')
     expect(useApp.getState().data?.people.map((x) => [x.llave, x.nivelClave, x.flotante])).toEqual([['P1', 'T|N1', true]])
     useProyecto.getState().deshacer()
     expect(useApp.getState().data?.people).toEqual([])
@@ -112,7 +114,7 @@ describe('capa «Empleados» en el tablero', () => {
     await useProyecto.getState().abrir(carpetaEnMemoria({}))
     const base = { spaces: [espacio('g1', { ID: '1' })], people: [] } as unknown as Dataset
     useApp.setState({ dataSinCapas: base, data: conCapas(base, useProyecto.getState().h.presente, {}) })
-    useProyecto.getState().cambiar((p) => ({ ...p, ligas: [...p.ligas, liga] }), 'Aprobar liga')
+    useProyecto.getState().cambiar((p) => ({ ...p, subramas: [...p.subramas, s1], ligas: [...p.ligas, liga] }), 'Aprobar liga')
     const d1 = useApp.getState().data
     expect(d1?.people).toHaveLength(1)
     // una sub-rama nueva, una edición de sub-rama, una tabla que nadie usa y los parámetros: nada de eso cambia `data`

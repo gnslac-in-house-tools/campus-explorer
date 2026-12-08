@@ -1,12 +1,48 @@
 // Carpeta real del usuario en el navegador: File System Access (Chrome y Edge, con escritura) o, donde no
 // existe, un <input webkitdirectory> de solo lectura.
-import type { ArchivoCarpeta, Carpeta } from './carpeta.ts'
+import { ErrorSoloLectura, type ArchivoCarpeta, type Carpeta } from './carpeta.ts'
 import { guardarHandleCarpeta, handleCarpetaGuardado } from '../state/guardado.ts'
 
 /** ¿Este navegador deja elegir una carpeta con escritura? (Chrome y Edge.) */
 export const hayAccesoCarpeta: boolean = typeof window !== 'undefined' && 'showDirectoryPicker' in window
 
-const SOLO_LECTURA = 'La carpeta es de solo lectura'
+/** Lo que lanza el navegador cuando el sistema no deja escribir (permiso, recurso de red de solo lectura…). */
+const SIN_PERMISO = new Set(['NotAllowedError', 'NoModificationAllowedError', 'InvalidModificationError', 'SecurityError'])
+
+/** El error de escribir en español: sin permiso → ErrorSoloLectura; otro → «No se pudo escribir…». */
+function errorDeEscritura(e: unknown, nombre: string): Error {
+  if (e instanceof ErrorSoloLectura) return e
+  if (e instanceof DOMException && SIN_PERMISO.has(e.name)) {
+    return new ErrorSoloLectura('El sistema no deja escribir en esta carpeta (solo lectura): los cambios se quedan en esta pestaña y no se guardan')
+  }
+  const detalle = e instanceof DOMException ? e.name : e instanceof Error ? e.message : String(e)
+  return new Error(`No se pudo escribir «${nombre}» en la carpeta (${detalle})`)
+}
+
+/**
+ * Escribe un archivo de la carpeta. El navegador escribe en un archivo temporal que solo reemplaza al original al
+ * cerrar (`close`): si la escritura falla, se descarta con `abort` y el original se queda como estaba (nunca se deja
+ * un archivo a medias). Los errores de permiso se vuelven ErrorSoloLectura.
+ */
+export async function escribirEnCarpeta(dir: FileSystemDirectoryHandle, nombre: string, datos: string | ArrayBuffer): Promise<void> {
+  let w: FileSystemWritableFileStream
+  try {
+    w = await (await dir.getFileHandle(nombre, { create: true })).createWritable()
+  } catch (e) {
+    throw errorDeEscritura(e, nombre)
+  }
+  try {
+    await w.write(datos)
+  } catch (e) {
+    await w.abort().catch(() => undefined)
+    throw errorDeEscritura(e, nombre)
+  }
+  try {
+    await w.close()
+  } catch (e) {
+    throw errorDeEscritura(e, nombre)
+  }
+}
 
 function carpetaDeHandle(dir: FileSystemDirectoryHandle, escribible: boolean): Carpeta {
   const archivo = async (nombre: string): Promise<File | null> => {
@@ -38,13 +74,8 @@ function carpetaDeHandle(dir: FileSystemDirectoryHandle, escribible: boolean): C
       return (await archivo(nombre))?.lastModified ?? null
     },
     async escribir(nombre, datos) {
-      if (!escribible) throw new Error(SOLO_LECTURA)
-      const w = await (await dir.getFileHandle(nombre, { create: true })).createWritable()
-      try {
-        await w.write(datos)
-      } finally {
-        await w.close()
-      }
+      if (!escribible) throw new ErrorSoloLectura()
+      await escribirEnCarpeta(dir, nombre, datos)
     },
   }
 }
@@ -104,7 +135,7 @@ export function carpetaDeArchivos(files: FileList): Carpeta {
       return primerNivel.get(n)?.lastModified ?? null
     },
     async escribir() {
-      throw new Error(SOLO_LECTURA)
+      throw new ErrorSoloLectura()
     },
   }
 }

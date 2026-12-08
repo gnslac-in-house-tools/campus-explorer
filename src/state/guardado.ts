@@ -40,6 +40,29 @@ export function guardarVista(v: object) {
   }, 300)
 }
 
+// ── quién usa la app ──────────────────────────────────────────────────────────────────────────────────────────
+// El nombre que se escribe al aprobar una liga: se recuerda en este navegador y va en `revision.autor` al guardar.
+// Sin almacenamiento, solo dura mientras la pestaña está abierta.
+const LLAVE_AUTOR = 'campus.autor'
+let autorEnMemoria = ''
+
+export function autorGuardado(): string {
+  try {
+    return localStorage.getItem(LLAVE_AUTOR) ?? autorEnMemoria
+  } catch {
+    return autorEnMemoria
+  }
+}
+
+export function guardarAutor(a: string) {
+  autorEnMemoria = a
+  try {
+    localStorage.setItem(LLAVE_AUTOR, a)
+  } catch {
+    // sin almacenamiento: se pedirá otra vez
+  }
+}
+
 // ── IndexedDB ─────────────────────────────────────────────────────────────────────────────────────────────────
 const DB = 'campus'
 // `archivos` es del flujo viejo (archivos sueltos); ya no se usa, pero se sigue creando para no cambiar la versión.

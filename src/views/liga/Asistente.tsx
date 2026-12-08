@@ -13,7 +13,7 @@ import { aplicarLigas, espaciosDeLiga } from '../../engine/datos/capas.ts'
 import { fmt } from '../../engine/format.ts'
 import {
   aprobarEnProyecto, asignarRol, coincidencias as contarCoincidencias, decisionesDe, ligaAprobada, ligaBorrador,
-  proponerRoles, repasarDecisiones, sinDecidir, tipoPropuesto, type Roles,
+  ROLES_ID, proponerRoles, repasarDecisiones, sinDecidir, tipoPropuesto, type Roles,
 } from './logica.ts'
 import { PasoLlaves } from './PasoLlaves.tsx'
 import { PasoVistaPrevia } from './PasoVistaPrevia.tsx'
@@ -88,10 +88,10 @@ function AsistenteId({ subrama, revisada, vista, error, onTipo }: Base) {
   const [capa, setCapa] = useState(previa?.capa ?? capas[0]?.id ?? '')
   const [inicial] = useState(() => {
     const columnas = vista?.tabla.columnas ?? []
-    // los roles de la liga que se revisa, sin columnas que ya no existen
+    // los roles de la liga que se revisa, sin columnas que ya no existen (ni Edificio o Nivel de un archivo viejo)
     const roles: Roles = previa
-      ? Object.fromEntries(Object.entries(previa.roles).filter(([, c]) => columnas.includes(c)))
-      : proponerRoles(columnas)
+      ? Object.fromEntries(Object.entries(previa.roles).filter(([r, c]) => columnas.includes(c) && ROLES_ID.includes(r as Rol)))
+      : proponerRoles(columnas, ROLES_ID)
     const normalizacion = previa?.llaves[0] && previa.llaves[0].columna === roles.id ? previa.llaves[0].normalizacion : roles.id ? proponer(roles.id) : {}
     return { roles, normalizacion }
   })

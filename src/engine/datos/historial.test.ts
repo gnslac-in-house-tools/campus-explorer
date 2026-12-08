@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deshacer, hacer, historial, rehacer } from './historial.ts'
+import { deshacer, enTodos, hacer, historial, rehacer } from './historial.ts'
 
 describe('historial', () => {
   it('hacer A→B→C, deshacer dos veces da A y rehacer da B', () => {
@@ -45,5 +45,16 @@ describe('historial', () => {
     for (let i = 1; i <= 5; i++) h = hacer(h, i, `n${i}`, 2)
     expect(h.pasado.map((p) => p.estado)).toEqual([3, 4])
     expect(h.presente).toBe(5)
+  })
+
+  it('enTodos cambia el presente y cada paso sin agregar un paso de deshacer', () => {
+    let h = historial('a')
+    h = hacer(h, 'b', 'a b')
+    h = hacer(h, 'c', 'a c')
+    h = deshacer(h)
+    const m = enTodos(h, (x) => x.toUpperCase())
+    expect(m.presente).toBe('B')
+    expect(m.pasado).toEqual([{ estado: 'A', etiqueta: 'a b' }])
+    expect(m.futuro).toEqual([{ estado: 'C', etiqueta: 'a c' }])
   })
 })

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { porPuesto, resumenNiveles, tablaEmpleados, textoPorPuesto } from './empleados.ts'
+import { agregados, kpis, personasFueraDelModelo } from './metrics.ts'
+import { DEFAULTS } from './params.ts'
 import type { Person, Space } from './types.ts'
 
 const esp = (guid: string, edificio: string, nivel: string, puestos: number, nivelOrden = 0): Space =>
@@ -74,5 +76,29 @@ describe('tablaEmpleados', () => {
     const f = tablaEmpleados(resumenNiveles(SPACES, PEOPLE).values(), new Set(['T|N2']))
     expect(f.edificios.map((e) => e.edificio)).toEqual(['T'])
     expect(f.campus.total).toBe(1)
+  })
+})
+
+describe('personas en niveles que ya no existen en el modelo', () => {
+  const gente = [...PEOPLE, per('6', 'T', 'N9', 'Grupo A'), per('7', 'T', 'N9', 'Grupo B'), per('8', 'Z', 'N1', 'Grupo A')]
+  it('cuenta las personas cuyo edificio y nivel no tiene ningún espacio, por nivel', () => {
+    const f = personasFueraDelModelo(SPACES, gente)
+    expect(f.total).toBe(3)
+    expect(f.niveles).toEqual([
+      { clave: 'T|N9', edificio: 'T', nivel: 'N9', n: 2 },
+      { clave: 'Z|N1', edificio: 'Z', nivel: 'N1', n: 1 },
+    ])
+    expect(personasFueraDelModelo(SPACES, PEOPLE).total).toBe(0)
+  })
+  it('con grupos, solo las de esos grupos', () => {
+    expect(personasFueraDelModelo(SPACES, gente, new Set(['Grupo B'])).total).toBe(1)
+  })
+  it('el KPI de personas lo dice junto a la cifra y en su fórmula', () => {
+    const a = agregados(SPACES.map((s) => ({ ...s, cuentaArea: false, asientos: null, nCuarto: 0, validacion: 'Completo' }) as Space), PEOPLE, DEFAULTS)
+    const k = kpis(a, DEFAULTS, 3).personas
+    expect(k.sub).toBe('3 personas en niveles que ya no existen en el modelo')
+    expect(k.estado).toBe('warn')
+    expect(k.sustitucion).toContain('3 personas en niveles que ya no existen en el modelo (no cuentan)')
+    expect(kpis(a, DEFAULTS).personas.estado).toBeUndefined()
   })
 })

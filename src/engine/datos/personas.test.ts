@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from './ligaConteo.ts'
-import { fuentesDeCapa, personasDeConteo, personasDelProyecto } from './personas.ts'
+import {
+  desajusteConteo, fuentesDeCapa, hermanasDesactualizadas, personasDeConteo, personasDelProyecto, refrescarHermanas, textoDesajuste,
+} from './personas.ts'
+import { huellaDatos } from './capas.ts'
 import { prepare } from '../prepare.ts'
 import { agregados } from '../metrics.ts'
 import { DEFAULTS } from '../params.ts'
@@ -69,14 +72,15 @@ describe('personasDeConteo', () => {
   })
   it('con otras propiedades: la 1.ª llave es el edificio y la 2.ª el nivel', () => {
     const sint: ResultadoConteo = {
-      niveles: { 'T|P1': { clave: 'T|P1', valores: { Torre: 'T', Piso: 'P1' }, total: 1, porSubrama: {}, flotantes: 0, conGranular: 0, resumen: {} } },
+      niveles: { 'T|P1': { clave: 'T|P1', valores: { Torre: 'T', Piso: 'P1' }, total: 1, porSubrama: {}, flotantes: 0, conGranular: 0 } },
       granular: {},
       filas: { Z: { nivel: 'T|P1', espacios: [], subramas: ['otra'], flotante: false } },
       faltantes: [],
       traslapes: [],
     }
-    expect(personasDeConteo(sint, [])).toEqual([
-      { llave: 'Z', grupo: '', edificio: 'T', nivel: 'P1', nivelClave: 'T|P1', flotante: false, tipoUso: '', vicerrectoria: '', direccion: '', espacios: [] },
+    const otra: FuenteConteo = { subrama: 'otra', nombre: 'Otra', vista: vista(tabla([])), liga: liga({ subrama: 'otra' }) }
+    expect(personasDeConteo(sint, [otra])).toEqual([
+      { llave: 'Z', grupo: 'Otra', edificio: 'T', nivel: 'P1', nivelClave: 'T|P1', flotante: false, tipoUso: '', vicerrectoria: '', direccion: '', espacios: [] },
     ])
   })
 })
@@ -175,7 +179,7 @@ describe('fuentesDeCapa', () => {
   it('las aprobadas de la misma capa en el orden del proyecto, y la que se edita en su lugar', () => {
     const r = fuentesDeCapa(p, tablas, liga({ id: 'b', subrama: 's-prof' }), v)
     expect(r.fuentes.map((f) => f.liga.id)).toEqual(['a', 'b', 'e'])
-    expect(r.fuentes[1]).toMatchObject({ subrama: 's-prof', nombre: 'Profesores', vista: v, columnaLlaveFila: 'Clave' })
+    expect(r.fuentes[1]).toMatchObject({ subrama: 's-prof', nombre: 'Profesores', vista: v })
   })
   it('una liga nueva va al final; la que se revisa reemplaza a su versión aprobada', () => {
     expect(fuentesDeCapa(p, tablas, liga({ id: 'z', subrama: 's-nueva' }), v).fuentes.map((f) => f.liga.id)).toEqual(['a', 'e', 'z'])
@@ -185,5 +189,98 @@ describe('fuentesDeCapa', () => {
   })
   it('una fuente cuya vista no se puede armar se omite y se dice cuál', () => {
     expect(fuentesDeCapa(p, tablas, liga({ id: 'z', subrama: 's-nueva' }), v).omitidas).toEqual(['Rota'])
+  })
+})
+
+describe('fuentes quitadas y niveles que ya no existen', () => {
+  // tres sub-ramas aprobadas en orden A, B, C; la aprobación de C guardó la capa completa (A + B + C)
+  const COLS2 = ['Clave', 'Edificio', 'Nivel', 'Num', 'Uso', 'VR', 'Dir', 'Grupo']
+  const T: Tabla = {
+    columnas: COLS2,
+    filas: [
+      ['A1', 'T', 'N1', '', '', '', '', 'a'],
+      ['B1', 'T', 'N1', '', '', '', '', 'b'],
+      ['C1', 'T', 'N1', '', '', '', '', 'c'],
+    ],
+  }
+  const sub = (id: string, g: string) => ({ id, rama: 'r1', nombre: id.toUpperCase(), filtros: { Grupo: { valores: [g], vacias: false } }, filasOcultas: [] })
+  const vistaDeGrupo = (g: string): Vista => {
+    const filas = T.filas.filter((f) => f[7] === g)
+    return { tabla: { columnas: COLS2, filas }, llaves: filas.map((f) => f[0]), faltantes: [] }
+  }
+  const fA: FuenteConteo = { subrama: 'sa', nombre: 'SA', vista: vistaDeGrupo('a'), liga: liga({ id: 'la', subrama: 'sa' }) }
+  const fB: FuenteConteo = { subrama: 'sb', nombre: 'SB', vista: vistaDeGrupo('b'), liga: liga({ id: 'lb', subrama: 'sb' }) }
+  const fC: FuenteConteo = { subrama: 'sc', nombre: 'SC', vista: vistaDeGrupo('c'), liga: liga({ id: 'lc', subrama: 'sc' }) }
+  const capaABC = ligarPorPropiedades([fA, fB, fC], ESPACIOS)
+  const ap = (fecha: string, r: ResultadoConteo, v: Vista) => ({ fecha, autor: '', huellaDatos: huellaDatos(v, 'm'), llavesFilas: [...v.llaves], resultado: r })
+  const completo: Proyecto = {
+    ...proyectoVacio(),
+    madres: [{ id: 'm1', archivo: 'x.xlsx', hoja: 'H', filaEncabezados: 1, llaveFila: 'Clave', huella: '' }],
+    ramas: [{ id: 'r1', madre: 'm1', nombre: 'Rama', columnas: COLS2 }],
+    subramas: [sub('sa', 'a'), sub('sb', 'b'), sub('sc', 'c')],
+    ligas: [
+      liga({ id: 'la', subrama: 'sa', aprobada: ap('2026-12-01', ligarPorPropiedades([fA], ESPACIOS), fA.vista) }),
+      liga({ id: 'lb', subrama: 'sb', aprobada: ap('2026-12-02', ligarPorPropiedades([fA, fB], ESPACIOS), fB.vista) }),
+      liga({ id: 'lc', subrama: 'sc', aprobada: ap('2026-12-03', capaABC, fC.vista) }),
+    ],
+  }
+  const sinB: Proyecto = { ...completo, subramas: completo.subramas.filter((x) => x.id !== 'sb'), ligas: completo.ligas.filter((l) => l.id !== 'lb') }
+  const tablas = { m1: T }
+
+  it('con todas sus fuentes, la capa cuadra', () => {
+    expect(personasDelProyecto(completo, tablas).map((x) => x.llave)).toEqual(['A1', 'B1', 'C1'])
+    expect(desajusteConteo(completo, ESPACIOS)).toBeNull()
+  })
+  it('al borrar la sub-rama B, sus filas salen del tablero (no quedan como «Sin grupo»)', () => {
+    const ps = personasDelProyecto(sinB, tablas)
+    expect(ps.map((x) => x.llave)).toEqual(['A1', 'C1'])
+    expect(ps.every((x) => x.grupo !== '')).toBe(true)
+  })
+  it('y las ligas que quedan de la capa se marcan desactualizadas, con el motivo', () => {
+    const d = desajusteConteo(sinB, ESPACIOS)
+    expect(d).toEqual({ idas: ['sb'], filasSinFuente: 1, faltan: [], nivelesSinGeometria: [] })
+    expect(textoDesajuste(d!, new Map())).toBe('Se quitó una sub-rama de la capa: 1 persona ya no cuenta')
+  })
+  it('una fuente aprobada que no entró al conteo vigente se dice por su nombre', () => {
+    const r = ligarPorPropiedades([fA, fB], ESPACIOS)
+    const p: Proyecto = { ...completo, ligas: completo.ligas.map((l) => (l.id === 'lc' ? { ...l, aprobada: { ...l.aprobada!, fecha: '2026-11-01' } } : l.id === 'lb' ? { ...l, aprobada: { ...l.aprobada!, resultado: r } } : l)) }
+    const d = desajusteConteo(p, ESPACIOS)
+    expect(d?.faltan).toEqual(['sc'])
+    expect(textoDesajuste(d!, new Map([['sc', 'SC']]))).toBe('No entra al conteo vigente: «SC»')
+  })
+  it('un nivel guardado sin espacios en el modelo actual marca la capa', () => {
+    const nuevo: EspacioConteo[] = [{ guid: 'g-101', id: 'T-101', props: { Edificio: 'T', Nivel: 'N2' } }]
+    const d = desajusteConteo(completo, nuevo)
+    expect(d?.nivelesSinGeometria).toEqual(['T|N1'])
+    expect(textoDesajuste(d!, new Map())).toBe('1 nivel del conteo ya no existe en el modelo')
+    // sin modelo leído no se puede saber
+    expect(desajusteConteo(completo, null)).toBeNull()
+  })
+  it('archivos viejos (sin `fuentes`, con `resumen` por nivel): se leen igual y las fuentes se deducen de las filas', () => {
+    const { fuentes: _f, ...sinFuentes } = capaABC
+    const niveles = Object.fromEntries(Object.entries(sinFuentes.niveles).map(([k, n]) => [k, { ...n, resumen: { Dir: { X: 1 } } }]))
+    const viejo: ResultadoConteo = JSON.parse(JSON.stringify({ ...sinFuentes, niveles }))
+    const conViejo = (q: Proyecto): Proyecto => ({ ...q, ligas: q.ligas.map((l) => (l.id === 'lc' ? { ...l, aprobada: { ...l.aprobada!, resultado: viejo } } : l)) })
+    expect(personasDelProyecto(conViejo(completo), tablas).map((x) => x.llave)).toEqual(['A1', 'B1', 'C1'])
+    expect(desajusteConteo(conViejo(completo), ESPACIOS)).toBeNull()
+    expect(desajusteConteo(conViejo(sinB), ESPACIOS)?.idas).toEqual(['sb'])
+  })
+
+  describe('hermanas desactualizadas al aprobar otra liga de la capa', () => {
+    // la tabla cambió después de aprobar A: A1 se fue y llegó A2
+    const T2: Tabla = { ...T, filas: [...T.filas.slice(1), ['A2', 'T', 'N1', '', '', '', '', 'a']] }
+    it('lista las otras fuentes cuya tabla cambió, sin la que se aprueba', () => {
+      const h = hermanasDesactualizadas(completo, { m1: T2 }, completo.ligas[2], 'm')
+      expect(h.map((x) => [x.liga, x.nombre])).toEqual([['la', 'SA']])
+      expect(hermanasDesactualizadas(completo, tablas, completo.ligas[2], 'm')).toEqual([])
+    })
+    it('al confirmar, su huella y sus llaves pasan a las de hoy (dejan de verse desactualizadas)', () => {
+      const h = hermanasDesactualizadas(completo, { m1: T2 }, completo.ligas[2], 'm')
+      const p = refrescarHermanas(completo, h)
+      const la = p.ligas.find((l) => l.id === 'la')!
+      expect(la.aprobada?.llavesFilas).toEqual(['A2'])
+      expect(la.aprobada?.fecha).toBe('2026-12-01')
+      expect(hermanasDesactualizadas(p, { m1: T2 }, completo.ligas[2], 'm')).toEqual([])
+    })
   })
 })

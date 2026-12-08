@@ -68,6 +68,36 @@ export function personasVisibles(vis: Space[], people: Person[], grupos?: Set<st
   return people.filter((x) => niveles.has(nivelDePersona(x)) && (!grupos?.size || grupos.has(x.grupo)))
 }
 
+/** Las personas cuyo nivel («edificio|nivel») no tiene ningún espacio en el modelo, por nivel. */
+export interface FueraDelModelo {
+  total: number
+  niveles: { clave: string; edificio: string; nivel: string; n: number }[]
+}
+
+/**
+ * Personas en niveles que ya no existen en el modelo (p. ej. un .3dm nuevo cambió el Edificio o el Nivel de sus
+ * espacios): no entran a ninguna cifra, así que hay que decir cuántas son. Con `grupos`, solo las de esos grupos.
+ */
+export function personasFueraDelModelo(spaces: Space[], people: Person[], grupos?: Set<string>): FueraDelModelo {
+  const existen = new Set(spaces.map((s) => s.nivelClave))
+  const por = new Map<string, FueraDelModelo['niveles'][number]>()
+  let total = 0
+  for (const x of people) {
+    if (grupos?.size && !grupos.has(x.grupo)) continue
+    const k = nivelDePersona(x)
+    if (existen.has(k)) continue
+    total++
+    const n = por.get(k)
+    if (n) n.n++
+    else por.set(k, { clave: k, edificio: x.edificio, nivel: x.nivel, n: 1 })
+  }
+  return { total, niveles: [...por.values()].sort((a, b) => a.clave.localeCompare(b.clave, 'es', { numeric: true })) }
+}
+
+/** «N personas en niveles que ya no existen en el modelo». */
+export const textoFueraDelModelo = (n: number): string =>
+  `${fmt(n)} ${n === 1 ? 'persona en un nivel que ya no existe' : 'personas en niveles que ya no existen'} en el modelo`
+
 /** Etiqueta de las personas sin grupo (su sub-rama no está entre las fuentes). */
 export const SIN_GRUPO = 'Sin grupo'
 
@@ -155,7 +185,8 @@ export function estadoPpp(pInd: number, puestos: number, p: Params): { estado?: 
   return { estado: 'warn', texto: 'equilibrio' }
 }
 
-export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
+/** `fueraDelModelo`: personas en niveles que ya no existen en el modelo (ver personasFueraDelModelo). */
+export function kpis(a: Agregados, p: Params, fueraDelModelo = 0): Record<string, Kpi> {
   const PU = a.puestos
   const H = a.personas.length
   const ppp = estadoPpp(a.pInd, PU, p)
@@ -231,9 +262,10 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
       value: H,
       display: fmt(H),
       unit: '',
-      sub: 'capa Empleados · por nivel · no es asistencia',
+      sub: fueraDelModelo ? textoFueraDelModelo(fueraDelModelo) : 'capa Empleados · por nivel · no es asistencia',
+      ...(fueraDelModelo ? { estado: 'warn' as const, estadoTexto: textoFueraDelModelo(fueraDelModelo) } : {}),
       formula: 'Personas de la capa Empleados cuyo edificio y nivel tienen espacios visibles (total del nivel, incluye flotantes)',
-      sustitucion: `${fmt(H)} personas${grupos.length ? ` (${grupos.map(([g, n]) => `${fmt(n)} ${g}`).join(' · ')})` : ''} · ${fmt(a.flotantes)} flotantes`,
+      sustitucion: `${fmt(H)} personas${grupos.length ? ` (${grupos.map(([g, n]) => `${fmt(n)} ${g}`).join(' · ')})` : ''} · ${fmt(a.flotantes)} flotantes${fueraDelModelo ? ` · ${textoFueraDelModelo(fueraDelModelo)} (no cuentan)` : ''}`,
     },
     {
       id: 'ppp',

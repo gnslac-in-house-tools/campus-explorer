@@ -321,8 +321,9 @@ export const useApp = create<State>((set, get) => {
         })
         const pr = useProyecto.getState()
         const m = pr.h.presente.modelo
+        // se anota sin guardar ni paso de deshacer: abrir una carpeta no escribe el archivo de proyecto
         if (pr.carpeta === c && (!m || m.archivo !== elegidos.modelo || m.huella !== huella)) {
-          pr.cambiar((p) => ({ ...p, modelo: { archivo: elegidos.modelo, huella } }), 'Modelo')
+          pr.anotarModelo({ archivo: elegidos.modelo, huella })
         }
       } catch (e) {
         if (gen === generacion) set({ carga: { estado: 'error', mensaje: `${elegidos.modelo}: ${mensaje(e)}` } })

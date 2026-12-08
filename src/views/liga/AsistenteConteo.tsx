@@ -5,11 +5,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../../state/store.ts'
 import { useProyecto } from '../../state/proyecto.ts'
-import { usePrepared } from '../../state/derived.ts'
+import { useEspaciosConteo } from '../../state/derived.ts'
 import { nuevoId, type Llave } from '../../engine/datos/proyecto.ts'
 import { ligarPorPropiedades, type ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
-import { espaciosDeConteo, propiedadesModelo } from '../../engine/datos/capas.ts'
-import { fuenteDeLiga, fuentesDeCapa } from '../../engine/datos/personas.ts'
+import { propiedadesModelo } from '../../engine/datos/capas.ts'
+import { fuenteDeLiga, fuentesDeCapa, hermanasDesactualizadas, refrescarHermanas } from '../../engine/datos/personas.ts'
 import { valoresDistintos } from '../../engine/datos/recetas.ts'
 import { fmt } from '../../engine/format.ts'
 import {
@@ -28,11 +28,10 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
   const p = useProyecto((s) => s.h.presente)
   const tablas = useProyecto((s) => s.tablas)
   const cambiar = useProyecto((s) => s.cambiar)
-  const data = useApp((s) => s.data)
   const huellaModelo = useApp((s) => s.huellaModelo)
   const set = useApp((s) => s.set)
   // Edificio y Nivel efectivos (los de prepare): los mismos con que el tablero cruza las personas con los espacios
-  const pr = usePrepared()
+  const espacios = useEspaciosConteo()
 
   const sub = p.subramas.find((x) => x.id === subrama)
   // la liga que se revisa, si es por propiedades; una por ID que se cambia a conteo es otra capa: se crea una liga nueva
@@ -42,7 +41,6 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
   const [idNueva] = useState(() => nuevoId('liga'))
   const ident = useMemo(() => previa ?? { id: idNueva }, [previa, idNueva])
 
-  const espacios = useMemo(() => (pr && data ? espaciosDeConteo(pr.spaces, data.spaces) : null), [pr, data])
   const propiedades = useMemo(() => (espacios ? propiedadesModelo(espacios) : []), [espacios])
 
   const [paso, setPaso] = useState(1)
@@ -103,6 +101,12 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
     }
   }, [enVistaPrevia, conCapa, vista, espacios, p, tablas, borrador])
   const ok = previo && !('error' in previo) ? previo : null
+  // las otras sub-ramas aprobadas de la capa que cambiaron desde su aprobación: al aprobar se cuentan con su tabla de hoy
+  const hermanas = useMemo(
+    () => (conCapa && huellaModelo ? hermanasDesactualizadas(p, tablas, borrador, huellaModelo) : []),
+    [conCapa, huellaModelo, p, tablas, borrador],
+  )
+  const nombresHermanas = hermanas.map((h) => h.nombre)
 
   // el 3D y la planta pintan los niveles con filas de esta sub-rama
   useEffect(() => {
@@ -119,21 +123,25 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
   const motivoNoAprobar = !huellaModelo ? 'Falta leer el modelo' : !autor.autor.trim() ? 'Escribe tu nombre' : null
   const puedeAprobar = !!vista && !!espacios && !!huellaModelo && !!ok && autor.autor.trim() !== '' && !!sub
 
-  // sub-ramas aprobadas de la capa cuya tabla no se puede leer: al aprobar, sus personas salen del tablero
-  const [omitidasPorConfirmar, setOmitidasPorConfirmar] = useState<string[] | null>(null)
+  // Antes de aprobar se confirma lo que la capa cuenta sin que nadie lo haya revisado aquí: sub-ramas aprobadas cuya
+  // tabla no se puede leer (sus personas salen del tablero) y las que cambiaron desde su aprobación (entran con su
+  // tabla de hoy).
+  const [porConfirmar, setPorConfirmar] = useState<{ omitidas: string[]; hermanas: string[] } | null>(null)
   const aprobar = (confirmado = false) => {
     if (!puedeAprobar || !vista || !espacios || !huellaModelo || !sub) return
     const { fuentes, omitidas } = fuentesDeCapa(p, tablas, borrador, vista)
-    if (omitidas.length && !confirmado) {
-      setOmitidasPorConfirmar(omitidas)
+    const cambiadas = hermanasDesactualizadas(p, tablas, borrador, huellaModelo)
+    if ((omitidas.length || cambiadas.length) && !confirmado) {
+      setPorConfirmar({ omitidas, hermanas: cambiadas.map((h) => h.nombre) })
       return
     }
     const nombre = autor.autor.trim()
     guardarAutor(nombre)
     const l = ligaConteoAprobada(borrador, fuentes, vista, espacios, huellaModelo, nombre, new Date().toISOString())
-    cambiar((x) => aprobarEnProyecto(x, l), `Aprobar liga «${sub.nombre}» → ${nombreCapa}`)
+    cambiar((x) => refrescarHermanas(aprobarEnProyecto(x, l), cambiadas), `Aprobar liga «${sub.nombre}» → ${nombreCapa}`)
     set({ asistente: null, resaltado: null })
   }
+  const lista = (ns: string[]) => ns.map((n) => `«${n}»`).join(', ')
 
   const nManual = Object.keys(borrador.multiEspacio).length
   return (
@@ -146,23 +154,35 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
       puedeSeguir={puedeSeguir}
       textoSiguiente={paso === 3 && !nManual ? 'Omitir' : 'Siguiente'}
       aprobar={{ onClick: () => aprobar(), disabled: !puedeAprobar, title: motivoNoAprobar ?? undefined, texto: 'Aprobar' }}
-      dialogo={!!omitidasPorConfirmar}
+      dialogo={!!porConfirmar}
     >
-      {omitidasPorConfirmar && (
+      {porConfirmar && (
         <Confirmar
-          titulo="¿Aprobar sin todas las sub-ramas?"
+          titulo={porConfirmar.hermanas.length ? '¿Volver a contar las demás sub-ramas con sus datos de hoy?' : '¿Aprobar sin todas las sub-ramas?'}
           texto={
-            <p>
-              No se pudo leer la tabla de {omitidasPorConfirmar.map((n) => `«${n}»`).join(', ')}. Al aprobar, la capa se vuelve a contar sin sus filas: esas
-              personas salen del tablero hasta que se revise esa sub-rama. Se puede deshacer con Ctrl+Z.
-            </p>
+            <div className="space-y-2">
+              {porConfirmar.hermanas.length > 0 && (
+                <p>
+                  {lista(porConfirmar.hermanas)} {porConfirmar.hermanas.length === 1 ? 'cambió' : 'cambiaron'} desde su aprobación (su Excel o el modelo). Al
+                  aprobar, la capa se vuelve a contar con sus datos actuales: esos cambios entran al tablero sin otra revisión y{' '}
+                  {porConfirmar.hermanas.length === 1 ? 'su liga deja' : 'sus ligas dejan'} de verse desactualizadas.
+                </p>
+              )}
+              {porConfirmar.omitidas.length > 0 && (
+                <p>
+                  No se pudo leer la tabla de {lista(porConfirmar.omitidas)}. Al aprobar, la capa se vuelve a contar sin sus filas: esas personas salen del
+                  tablero hasta que se revise esa sub-rama.
+                </p>
+              )}
+              <p>Se puede deshacer con Ctrl+Z.</p>
+            </div>
           }
           confirmar="Aprobar de todos modos"
           onSi={() => {
-            setOmitidasPorConfirmar(null)
+            setPorConfirmar(null)
             aprobar(true)
           }}
-          onNo={() => setOmitidasPorConfirmar(null)}
+          onNo={() => setPorConfirmar(null)}
         />
       )}
       {!sub ? (
@@ -198,6 +218,7 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
           nombreCapa={nombreCapa}
           fuentes={ok.fuentes}
           omitidas={ok.omitidas}
+          desactualizadas={nombresHermanas}
           vista={vista}
           liga={borrador}
           nombres={nombres}
@@ -248,7 +269,13 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
           </dl>
           {ok.omitidas.length > 0 && (
             <p role="alert" className="text-caption text-status-over">
-              No entran al total: {ok.omitidas.map((n) => `«${n}»`).join(', ')} (no se pudo leer su tabla).
+              No entran al total: {lista(ok.omitidas)} (no se pudo leer su tabla).
+            </p>
+          )}
+          {nombresHermanas.length > 0 && (
+            <p role="alert" className="text-caption text-status-over">
+              Se vuelven a contar con su tabla actual: {lista(nombresHermanas)} ({nombresHermanas.length === 1 ? 'cambió' : 'cambiaron'} desde su aprobación). Se
+              pide confirmación al aprobar.
             </p>
           )}
           <Reemplaza revisada={previa} />

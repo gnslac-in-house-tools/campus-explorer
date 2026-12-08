@@ -7,7 +7,7 @@ import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type Result
 import {
   agruparPorCampo, aprobarEnProyecto, asignarRol, clave, coincidencias, columnaPorNombre, decisionesDe, faltantesUnicos, guidsConDatos, ligaAprobada,
   ligaBorrador, ligaConteoAprobada, ligaConteoBorrador, llavesPropuestas, porEdificioYNivel, proponerLlave, proponerRoles,
-  limpiarNormalizacion, repasarDecisiones, resumenConteo, rolesConteoPropuestos, sinDecidir, textoCambioExcel, tipoPropuesto,
+  limpiarNormalizacion, ROLES_ID, repasarDecisiones, resumenConteo, rolesConteoPropuestos, sinDecidir, textoCambioExcel, tipoPropuesto,
 } from './logica.ts'
 
 const conflictos: Conflicto[] = [
@@ -21,6 +21,12 @@ describe('roles', () => {
     expect(proponerRoles(['ID', 'nombre', 'Categoria', 'Otra', 'Dirección'])).toEqual({
       id: 'ID', nombre: 'nombre', categoria: 'Categoria', direccion: 'Dirección',
     })
+  })
+  it('la liga por ID no ofrece ni propone los roles Edificio y Nivel (no se escriben)', () => {
+    expect(ROLES_ID).toContain('id')
+    expect(ROLES_ID).not.toContain('edificio')
+    expect(ROLES_ID).not.toContain('nivel')
+    expect(proponerRoles(['ID', 'Edificio', 'Nivel', 'Nombre'], ROLES_ID)).toEqual({ id: 'ID', nombre: 'Nombre' })
   })
   it('asignar un rol a una columna se lo quita a la que lo tenía y le quita su rol previo', () => {
     const r = asignarRol({ id: 'A', nombre: 'B' }, 'B', 'id')

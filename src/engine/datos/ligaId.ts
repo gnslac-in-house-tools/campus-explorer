@@ -10,6 +10,13 @@ export const CAMPO_DE_ROL: Record<Rol, string> = {
   edificio: 'Edificio', nivel: 'Nivel', id: 'ID', numEspacio: 'Num. espacio', tipoUso: 'Tipo de uso', perfil: 'Perfil',
 }
 
+/**
+ * Los campos que la capa «Espacios» nunca escribe: el ID es la llave de la liga y Edificio y Nivel ubican cada espacio
+ * (colores, orden de niveles, plantas) y son la llave con que la capa «Empleados» cuenta personas. Se corrigen en el .3dm.
+ */
+export const CAMPOS_DEL_MODELO: readonly string[] = ['Edificio', 'Nivel', 'ID']
+export const esCampoDelModelo = (campo: string): boolean => CAMPOS_DEL_MODELO.includes(campo)
+
 /** Un espacio del modelo: `anterior` es su User Text previo (sin 'ID'). */
 export interface EspacioLiga { guid: string; id: string; anterior: Record<string, string> }
 /** `n`: cuántas filas traen el valor (0 en las de origen «anterior», que vienen del modelo y no de filas). */
@@ -41,12 +48,12 @@ export function ligarPorId(v: Vista, liga: Liga, espacios: EspacioLiga[]): Resul
   if (iId < 0) throw new Error('La liga no tiene columna de ID')
   const normalizacion = liga.llaves[0]?.normalizacion ?? {}
 
-  // Nombre del campo por columna: renombrado si la columna es el valor de algún rol.
+  // Nombre del campo por columna: renombrado si la columna es el valor de algún rol. Edificio, Nivel e ID no entran.
   const campoDeColumna = new Map<string, string>()
   for (const [rol, col] of Object.entries(liga.roles) as [Rol, string][]) campoDeColumna.set(col, CAMPO_DE_ROL[rol])
   const campos = columnas
     .map((col, i) => ({ i, campo: campoDeColumna.get(col) ?? col }))
-    .filter(({ i }) => i !== iId)
+    .filter(({ i, campo }) => i !== iId && !esCampoDelModelo(campo))
 
   // Filas por ID normalizado (las de ID vacío no entran).
   const grupos = new Map<string, number[]>()

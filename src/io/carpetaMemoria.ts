@@ -1,6 +1,6 @@
 // Carpeta en memoria: para pruebas y para el modo de demostración. Las fechas son enteros deterministas
 // (empiezan en 1 y suben de uno en uno con cada escritura), sin reloj.
-import type { ArchivoCarpeta, Carpeta } from './carpeta.ts'
+import { ErrorSoloLectura, type ArchivoCarpeta, type Carpeta } from './carpeta.ts'
 
 interface Entrada {
   datos: ArrayBuffer
@@ -36,7 +36,7 @@ export function carpetaEnMemoria(
       return entradas.get(nombre)?.fecha ?? null
     },
     async escribir(nombre, datos) {
-      if (!escribible) throw new Error('La carpeta es de solo lectura')
+      if (!escribible) throw new ErrorSoloLectura()
       entradas.set(nombre, { datos: aBuffer(datos), fecha: ++reloj })
     },
     tocar(nombre) {

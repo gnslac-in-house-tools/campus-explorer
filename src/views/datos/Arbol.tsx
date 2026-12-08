@@ -8,6 +8,8 @@ import { vistaDe } from '../../engine/datos/recetas.ts'
 import type { Tabla } from '../../engine/datos/tabla.ts'
 import { Icon } from '../controls.tsx'
 import { Confirmar } from '../Dialogo.tsx'
+import { esDeCapaDesajustada, useDesajusteConteo } from '../liga/AvisoLigas.tsx'
+import { capaDeConteo, desajusteConteo } from '../../engine/datos/personas.ts'
 import { borrarNodo, dependientes, estadoLiga, huellaDe, nombreNuevo, type EstadoLiga } from './logica.ts'
 
 const TEXTO_LIGA: Record<EstadoLiga, string> = {
@@ -119,8 +121,12 @@ function CampoNombre({ inicial, onListo }: { inicial: string; onListo: (nombre: 
   )
 }
 
-/** Estado de liga por sub-rama (y por liga). La vista solo se arma si hay algo aprobado que comparar. */
+/**
+ * Estado de liga por sub-rama (y por liga). La vista solo se arma si hay algo aprobado que comparar. Las ligas de la
+ * capa de conteo cuyo conteo vigente ya no cuadra (ver desajusteConteo) están desactualizadas.
+ */
 function useEstados(p: Proyecto, tablas: Record<string, Tabla>, huellaModelo: string | null) {
+  const desajuste = useDesajusteConteo()
   return useMemo(() => {
     const porLiga = new Map<string, EstadoLiga>()
     for (const l of p.ligas) {
@@ -132,10 +138,10 @@ function useEstados(p: Proyecto, tablas: Record<string, Tabla>, huellaModelo: st
           vista = null
         }
       }
-      porLiga.set(l.id, estadoLiga(l, vista, huellaModelo))
+      porLiga.set(l.id, estadoLiga(l, vista, huellaModelo, esDeCapaDesajustada(p, l, desajuste)))
     }
     return porLiga
-  }, [p, tablas, huellaModelo])
+  }, [p, tablas, huellaModelo, desajuste])
 }
 
 const ORDEN_ESTADO: EstadoLiga[] = ['desactualizada', 'pendiente', 'aprobada']
@@ -209,9 +215,22 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
       d.subramas ? `${d.subramas} ${d.subramas === 1 ? 'sub-rama' : 'sub-ramas'}` : '',
       d.ligas ? `${d.ligas} ${d.ligas === 1 ? 'liga' : 'ligas'}` : '',
     ].filter(Boolean)
+    // una liga aprobada a la capa de conteo que se va: sus personas salen del tablero y la capa queda por recontar
+    const despues = borrarNodo(p, n)
+    const quedan = new Set(despues.ligas.map((l) => l.id))
+    const conteo = capaDeConteo(p)
+    const sacaPersonas = p.ligas.some((l) => !quedan.has(l.id) && l.aprobada && l.capa === conteo)
+    const recontar = sacaPersonas && desajusteConteo(despues, null) !== null
+    const capaConteo = p.capas.find((c) => c.id === conteo)?.nombre ?? ''
     return (
       <>
         {partes.length > 0 && <p>Se borra también lo que cuelga de ahí: {partes.join(', ')}.</p>}
+        {sacaPersonas && (
+          <p className="mt-1">
+            Sus personas salen del tablero (capa «{capaConteo}»)
+            {recontar ? ' y las demás ligas de esa capa quedan desactualizadas hasta que vuelvas a aprobar una' : ''}.
+          </p>
+        )}
         <p className="mt-1 text-ink-secondary">{n.tipo === 'madre' ? 'El Excel no se toca. ' : ''}Puedes deshacerlo con Ctrl+Z.</p>
       </>
     )

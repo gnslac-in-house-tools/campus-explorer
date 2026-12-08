@@ -1,22 +1,41 @@
 // Datos derivados: reglas aplicadas (prepare), espacios visibles según filtros y los KPIs de la vista.
 import { createContext, useContext, useMemo } from 'react'
-import { agregados, kpis } from '../engine/metrics.ts'
+import { agregados, kpis, personasFueraDelModelo } from '../engine/metrics.ts'
 import { prepare, type Prepared } from '../engine/prepare.ts'
-import type { Space } from '../engine/types.ts'
+import type { Params } from '../engine/params.ts'
+import type { Dataset, Space } from '../engine/types.ts'
+import { espaciosDeConteo } from '../engine/datos/capas.ts'
+import type { EspacioConteo } from '../engine/datos/ligaConteo.ts'
 import { dirTok, vrTok } from '../engine/jerarquia.ts'
 import { registrarEdificios } from '../views/colors.ts'
 import { padreEnFoco } from './seleccion.ts'
 import { useApp, type FiltroKey } from './store.ts'
 
+// El último `prepare`: los componentes que lo piden con los mismos datos y parámetros comparten el resultado (se trata
+// como de solo lectura) en vez de volver a calcularlo cada uno.
+let ultimo: { data: Dataset; params: Params; pr: Prepared } | null = null
+function preparado(data: Dataset, params: Params): Prepared {
+  if (ultimo && ultimo.data === data && ultimo.params === params) return ultimo.pr
+  const pr = prepare(data, params)
+  registrarEdificios(pr.spaces.map((s) => s.edificio))
+  ultimo = { data, params, pr }
+  return pr
+}
+
 export function usePrepared(): Prepared | null {
   const data = useApp((s) => s.data)
   const params = useApp((s) => s.params)
-  return useMemo(() => {
-    if (!data) return null
-    const pr = prepare(data, params)
-    registrarEdificios(pr.spaces.map((s) => s.edificio))
-    return pr
-  }, [data, params])
+  return useMemo(() => (data ? preparado(data, params) : null), [data, params])
+}
+
+/**
+ * Los espacios del modelo como los ve la liga de conteo (Edificio y Nivel efectivos, los de `prepare`); null si el
+ * modelo todavía no se lee.
+ */
+export function useEspaciosConteo(): EspacioConteo[] | null {
+  const pr = usePrepared()
+  const data = useApp((s) => s.data)
+  return useMemo(() => (pr && data ? espaciosDeConteo(pr.spaces, data.spaces) : null), [pr, data])
 }
 
 export { SIN_DATO, dirTok, vrTok } from '../engine/jerarquia.ts'
@@ -75,13 +94,15 @@ export function useComputeVista() {
     const visibles = new Set(vis.map((s) => s.i))
     const grupos = filtros.grupo.length ? new Set(filtros.grupo) : undefined
     const ag = agregados(vis, pr.people, params, grupos)
-    return { pr, vis, visibles, grupos, ag, kpis: kpis(ag, params) }
+    // personas cuyo nivel ya no está en el modelo: no entran a ninguna cifra, pero se dicen
+    const fuera = personasFueraDelModelo(pr.spaces, pr.people, grupos)
+    return { pr, vis, visibles, grupos, ag, fuera, kpis: kpis(ag, params, fuera.total) }
   }, [pr, filtros, busqueda, soloVer, params])
   // la franja sigue a la selección: con un espacio elegido, sus cifras; si no, las de los filtros
   return useMemo(() => {
     if (!base) return null
     const sel = seleccion ? (base.pr.spaces.find((s) => s.guid === seleccion) ?? null) : null
-    const kpisSel = sel ? kpis(agregados([sel], base.pr.people, params, base.grupos), params) : null
+    const kpisSel = sel ? kpis(agregados([sel], base.pr.people, params, base.grupos), params, base.fuera.total) : null
     return { ...base, sel, kpisVista: kpisSel ?? base.kpis }
   }, [base, seleccion, params])
 }

@@ -2,7 +2,7 @@
 // de los espacios, guardando lo que traía el .3dm. También el estado de una liga (sin, pendiente, aprobada,
 // desactualizada). Motor puro: sin React ni store.
 import type { RawSpace, Space } from '../types.ts'
-import type { EspacioLiga, ResultadoId } from './ligaId.ts'
+import { esCampoDelModelo, type EspacioLiga, type ResultadoId } from './ligaId.ts'
 import type { EspacioConteo } from './ligaConteo.ts'
 import type { Capa, Liga } from './proyecto.ts'
 import type { Vista } from './recetas.ts'
@@ -29,7 +29,8 @@ export function anteriorDe(attrs: Record<string, string>): Record<string, string
 /**
  * attrs = { ...attrs del .3dm, ...r.asignados[guid] }. Los valores viejos de los campos que cambian van a `__anterior`
  * (JSON; '' si el campo no existía). Si ya había `__anterior` (otra capa antes), se queda el valor del .3dm; si un
- * campo vuelve a su valor del .3dm, sale de `__anterior`. Nunca escribe el `ID` ni llaves internas. No muta la
+ * campo vuelve a su valor del .3dm, sale de `__anterior`. Nunca escribe `ID`, `Edificio` ni `Nivel` (ver
+ * CAMPOS_DEL_MODELO; un archivo viejo puede traerlos en su resultado) ni llaves internas. No muta la
  * entrada: los espacios sin cambios son los mismos objetos. Sin resultado, la misma lista.
  */
 export function aplicarCapaEspacios(spaces: RawSpace[], r: ResultadoId | null): RawSpace[] {
@@ -40,7 +41,7 @@ export function aplicarCapaEspacios(spaces: RawSpace[], r: ResultadoId | null): 
     let attrs: Record<string, string> | null = null
     let anterior: Record<string, string> = {}
     for (const [k, v] of Object.entries(nuevos)) {
-      if (k === 'ID' || esInterna(k)) continue
+      if (esCampoDelModelo(k) || esInterna(k)) continue
       const viejo = (attrs ?? s.attrs)[k] ?? ''
       if (viejo === v) continue
       if (!attrs) {
@@ -132,7 +133,7 @@ export interface Caracteristica {
 export function caracteristicasDe(guid: string, attrs: Record<string, string>, ligas: Liga[], capas: Capa[]): Caracteristica[] {
   const campos = new Set<string>()
   for (const l of ligasDeCaracteristicas(ligas, capas)) {
-    for (const k of Object.keys(l.aprobada.resultado.asignados[guid] ?? {})) if (k !== 'ID' && !esInterna(k)) campos.add(k)
+    for (const k of Object.keys(l.aprobada.resultado.asignados[guid] ?? {})) if (!esCampoDelModelo(k) && !esInterna(k)) campos.add(k)
   }
   const ant = anteriorDe(attrs)
   return [...campos]
@@ -148,11 +149,13 @@ export const huellaDatos = (v: Vista, huellaModelo: string): string => huella(v.
 /**
  * Estado de la liga de una sub-rama. Desactualizada: la huella guardada al aprobar ya no es la de la tabla actual
  * de la sub-rama más el modelo. Sin vista (el Excel no se pudo leer) o sin huella del modelo (todavía no se lee)
- * no se puede comparar: no se marca como desactualizada.
+ * no se puede comparar: no se marca como desactualizada por eso. `capaDesajustada`: la liga es de una capa de conteo
+ * cuyo conteo vigente ya no cuadra con sus fuentes o con el modelo (ver desajusteConteo): desactualizada.
  */
-export function estadoLiga(l: Liga | undefined, vistaActual: Vista | null, huellaModelo: string | null): EstadoLiga {
+export function estadoLiga(l: Liga | undefined, vistaActual: Vista | null, huellaModelo: string | null, capaDesajustada = false): EstadoLiga {
   if (!l) return 'sin'
   if (!l.aprobada) return 'pendiente'
+  if (capaDesajustada) return 'desactualizada'
   if (vistaActual && huellaModelo !== null && l.aprobada.huellaDatos !== huellaDatos(vistaActual, huellaModelo)) return 'desactualizada'
   return 'aprobada'
 }

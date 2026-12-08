@@ -2,10 +2,11 @@
 // resultado APROBADO (como la capa «Espacios»), no un recálculo en vivo; de las vistas actuales solo se leen el tipo de
 // uso, la vicerrectoría y la dirección de cada fila. Motor puro: sin React ni store.
 import type { RawPerson } from '../types.ts'
-import type { FuenteConteo, ResultadoConteo } from './ligaConteo.ts'
+import { fuentesDelResultado, nivelesSinGeometria, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from './ligaConteo.ts'
 import type { Liga, Proyecto } from './proyecto.ts'
 import { vistaDe, type Vista } from './recetas.ts'
 import type { Tabla } from './tabla.ts'
+import { estadoLiga, huellaDatos } from './capas.ts'
 
 const SEP = '|'
 
@@ -25,9 +26,10 @@ function columnaPorLlave(f: FuenteConteo, columna: string | undefined): Map<stri
 /**
  * Una persona por `r.filas[llave]` con nivel. Edificio y nivel: los valores de las propiedades «Edificio» y «Nivel»
  * del nivel; si la liga usa otros nombres de propiedad, la 1.ª llave es el edificio y la 2.ª el nivel (en el orden de
- * la clave). Grupo: el nombre de la primera sub-rama de la fila en el orden de `fuentes` ('' si ninguna está). Tipo de
- * uso, vicerrectoría y dirección: los de la fila en la vista de esa fuente, según los roles de su liga ('' si no hay
- * rol o la fila ya no está en la vista).
+ * la clave). Grupo: el nombre de la primera sub-rama de la fila en el orden de `fuentes`. Una fila que solo venía de
+ * sub-ramas que ya no están en `fuentes` (se borraron o se quitó su liga) no cuenta: la capa se marca desactualizada
+ * (ver desajusteConteo). Tipo de uso, vicerrectoría y dirección: los de la fila en la vista de esa fuente, según los
+ * roles de su liga ('' si no hay rol o la fila ya no está en la vista).
  */
 export function personasDeConteo(r: ResultadoConteo, fuentes: FuenteConteo[]): RawPerson[] {
   const roles = fuentes.map((f) => ({
@@ -42,17 +44,18 @@ export function personasDeConteo(r: ResultadoConteo, fuentes: FuenteConteo[]): R
     const partes = fila.nivel.split(SEP)
     const conNombres = 'Edificio' in valores && 'Nivel' in valores
     const k = fuentes.findIndex((f) => fila.subramas.includes(f.subrama))
-    const rol = k >= 0 ? roles[k] : null
+    if (k < 0) continue
+    const rol = roles[k]
     out.push({
       llave,
-      grupo: k >= 0 ? fuentes[k].nombre : '',
+      grupo: fuentes[k].nombre,
       edificio: conNombres ? valores.Edificio : (partes[0] ?? ''),
       nivel: conNombres ? valores.Nivel : (partes[1] ?? ''),
       nivelClave: fila.nivel,
       flotante: fila.flotante,
-      tipoUso: rol?.tipoUso.get(llave) ?? '',
-      vicerrectoria: rol?.vicerrectoria.get(llave) ?? '',
-      direccion: rol?.direccion.get(llave) ?? '',
+      tipoUso: rol.tipoUso.get(llave) ?? '',
+      vicerrectoria: rol.vicerrectoria.get(llave) ?? '',
+      direccion: rol.direccion.get(llave) ?? '',
       espacios: [...fila.espacios],
     })
   }
@@ -67,12 +70,19 @@ type LigaConteoAprobada = Liga & { aprobada: { fecha: string; resultado: Resulta
 /** La capa de conteo del proyecto: la primera de clase «conteo» («Empleados»). */
 const capaConteo = (p: Proyecto): string | null => p.capas.find((c) => c.clase === 'conteo')?.id ?? null
 
-/** Las ligas aprobadas a la capa de conteo, en el orden del proyecto. */
+/** El id de la capa de conteo del proyecto (null si no tiene). */
+export const capaDeConteo = capaConteo
+
+/**
+ * Las ligas aprobadas a la capa de conteo, en el orden del proyecto: las fuentes de la capa. Una liga cuya sub-rama
+ * ya no existe no es fuente.
+ */
 function ligasDeConteo(p: Proyecto): LigaConteoAprobada[] {
   const capa = capaConteo(p)
   if (capa === null) return []
+  const subramas = new Set(p.subramas.map((s) => s.id))
   return p.ligas.filter(
-    (l): l is LigaConteoAprobada => l.capa === capa && !!l.aprobada && esResultadoConteo(l.aprobada.resultado),
+    (l): l is LigaConteoAprobada => l.capa === capa && !!l.aprobada && esResultadoConteo(l.aprobada.resultado) && subramas.has(l.subrama),
   )
 }
 
@@ -103,12 +113,10 @@ export function fuentesDeConteo(p: Proyecto, tablas: Record<string, Tabla>): Fue
   })
 }
 
-/** La fuente de una liga con la vista dada: nombre de su sub-rama y columna llave de fila de su madre. */
+/** La fuente de una liga con la vista dada, con el nombre de su sub-rama. */
 export function fuenteDeLiga(p: Proyecto, liga: Liga, vista: Vista): FuenteConteo {
   const sub = p.subramas.find((s) => s.id === liga.subrama)
-  const rama = sub && p.ramas.find((r) => r.id === sub.rama)
-  const madre = rama && p.madres.find((m) => m.id === rama.madre)
-  return { subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga, columnaLlaveFila: madre?.llaveFila ?? undefined }
+  return { subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga }
 }
 
 /**
@@ -136,6 +144,52 @@ export function fuentesDeCapa(p: Proyecto, tablas: Record<string, Tabla>, liga: 
   }
   if (!puesta) fuentes.push(fuenteDeLiga(p, liga, vista))
   return { fuentes, omitidas }
+}
+
+/** Una fuente aprobada de la capa cuya tabla (o el modelo) cambió desde su aprobación, con su huella y llaves de hoy. */
+export interface HermanaDesactualizada { liga: string; subrama: string; nombre: string; huellaDatos: string; llavesFilas: string[] }
+
+/**
+ * Las OTRAS fuentes aprobadas de la capa de `liga` que están desactualizadas: al aprobar `liga`, la capa se vuelve a
+ * contar con su tabla actual (sin que nadie la haya revisado), así que hay que decirlo y pedir confirmación. Las que
+ * no pueden armar su vista no están aquí (son las `omitidas` de fuentesDeCapa).
+ */
+export function hermanasDesactualizadas(p: Proyecto, tablas: Record<string, Tabla>, liga: Liga, huellaModelo: string): HermanaDesactualizada[] {
+  const out: HermanaDesactualizada[] = []
+  for (const l of p.ligas) {
+    if (l.id === liga.id || l.capa !== liga.capa || l.tipo !== 'propiedades' || !l.aprobada || !esResultadoConteo(l.aprobada.resultado)) continue
+    let vista: Vista
+    try {
+      vista = vistaDe(p, tablas, { subrama: l.subrama })
+    } catch {
+      continue
+    }
+    if (estadoLiga(l, vista, huellaModelo) !== 'desactualizada') continue
+    out.push({
+      liga: l.id,
+      subrama: l.subrama,
+      nombre: p.subramas.find((s) => s.id === l.subrama)?.nombre ?? l.subrama,
+      huellaDatos: huellaDatos(vista, huellaModelo),
+      llavesFilas: [...vista.llaves],
+    })
+  }
+  return out
+}
+
+/**
+ * Después de confirmar que las hermanas desactualizadas se cuentan con su tabla de hoy: su huella y sus llaves de fila
+ * pasan a las de hoy (su fecha, autor y resultado se quedan), para que su aviso no siga diciendo que algo cambió.
+ */
+export function refrescarHermanas(p: Proyecto, hermanas: HermanaDesactualizada[]): Proyecto {
+  if (!hermanas.length) return p
+  const por = new Map(hermanas.map((h) => [h.liga, h]))
+  return {
+    ...p,
+    ligas: p.ligas.map((l) => {
+      const h = por.get(l.id)
+      return h && l.aprobada ? ({ ...l, aprobada: { ...l.aprobada, huellaDatos: h.huellaDatos, llavesFilas: [...h.llavesFilas] } } as Liga) : l
+    }),
+  }
 }
 
 /**
@@ -167,6 +221,60 @@ export function resultadoDeConteo(p: Proyecto): ResultadoConteo | null {
   let mejor: LigaConteoAprobada | null = null
   for (const l of ligasDeConteo(p)) if (!mejor || l.aprobada.fecha >= mejor.aprobada.fecha) mejor = l
   return mejor?.aprobada.resultado ?? null
+}
+
+/** Por qué el conteo vigente de la capa ya no cuadra con sus fuentes o con el modelo. */
+export interface DesajusteConteo {
+  /** sub-ramas (id) con que se contó que ya no son fuente (se borraron o se quitó su liga) */
+  idas: string[]
+  /** filas del conteo que solo venían de esas sub-ramas: ya no cuentan en el tablero */
+  filasSinFuente: number
+  /** fuentes aprobadas (id de sub-rama) que no entraron al conteo vigente */
+  faltan: string[]
+  /** niveles (clave) del conteo sin espacios en el modelo actual: sus personas no se pueden ubicar */
+  nivelesSinGeometria: string[]
+}
+
+/**
+ * El desajuste de la capa de conteo (null si cuadra o no hay conteo): todas sus ligas se ven desactualizadas y, al
+ * volver a aprobar cualquiera, la capa se vuelve a contar. `espacios`: los del modelo actual con Edificio y Nivel
+ * efectivos (null si todavía no se lee: los niveles no se revisan).
+ */
+export function desajusteConteo(p: Proyecto, espacios: EspacioConteo[] | null): DesajusteConteo | null {
+  const r = resultadoDeConteo(p)
+  if (!r) return null
+  const actuales = new Set(ligasDeConteo(p).map((l) => l.subrama))
+  const contadas = fuentesDelResultado(r)
+  const idas = contadas.filter((s) => !actuales.has(s))
+  const faltan = [...actuales].filter((s) => !contadas.includes(s))
+  let filasSinFuente = 0
+  if (idas.length) {
+    for (const f of Object.values(r.filas)) if (f.nivel !== null && !f.subramas.some((s) => actuales.has(s))) filasSinFuente++
+  }
+  const sinGeo = espacios ? nivelesSinGeometria(r, espacios) : []
+  if (!idas.length && !faltan.length && !sinGeo.length) return null
+  return { idas, filasSinFuente, faltan, nivelesSinGeometria: sinGeo }
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** El motivo, en una línea: «Se quitó una sub-rama de la capa: 3 personas ya no cuentan; …». */
+export function textoDesajuste(d: DesajusteConteo, nombres: Map<string, string>): string {
+  const partes: string[] = []
+  if (d.idas.length) {
+    const quien = d.idas.length === 1 ? 'una sub-rama' : `${d.idas.length} sub-ramas`
+    partes.push(
+      `Se quitó ${quien} de la capa${d.filasSinFuente ? `: ${plural(d.filasSinFuente, 'persona ya no cuenta', 'personas ya no cuentan')}` : ''}`,
+    )
+  }
+  if (d.faltan.length) {
+    partes.push(`${d.faltan.length === 1 ? 'No entra' : 'No entran'} al conteo vigente: ${d.faltan.map((s) => `«${nombres.get(s) ?? s}»`).join(', ')}`)
+  }
+  if (d.nivelesSinGeometria.length) {
+    const n = d.nivelesSinGeometria.length
+    partes.push(`${plural(n, 'nivel', 'niveles')} del conteo ya no ${n === 1 ? 'existe' : 'existen'} en el modelo`)
+  }
+  return partes.join('; ')
 }
 
 /** Las personas de la capa de conteo del proyecto ([] sin ligas aprobadas). */

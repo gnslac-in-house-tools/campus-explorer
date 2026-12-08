@@ -34,3 +34,12 @@ export function rehacer<T>(h: Historial<T>): Historial<T> {
     futuro: resto,
   }
 }
+
+/**
+ * Aplica `fn` al presente y a cada estado del pasado y del futuro, sin agregar un paso: para datos que no son una
+ * edición de quien usa la app (p. ej. qué modelo se leyó) y que deshacer no debe quitar.
+ */
+export function enTodos<T>(h: Historial<T>, fn: (t: T) => T): Historial<T> {
+  const paso = (p: Paso<T>): Paso<T> => ({ estado: fn(p.estado), etiqueta: p.etiqueta })
+  return { pasado: h.pasado.map(paso), presente: fn(h.presente), futuro: h.futuro.map(paso) }
+}

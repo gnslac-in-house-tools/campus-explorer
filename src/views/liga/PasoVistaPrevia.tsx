@@ -153,6 +153,7 @@ export function PasoVistaPreviaConteo({
   nombreCapa,
   fuentes,
   omitidas,
+  desactualizadas,
   vista,
   liga,
   nombres,
@@ -166,6 +167,8 @@ export function PasoVistaPreviaConteo({
   fuentes: number
   /** Sub-ramas de la capa cuya tabla no se pudo leer (no entran al total). */
   omitidas: string[]
+  /** Otras sub-ramas aprobadas de la capa que cambiaron desde su aprobación: se vuelven a contar con su tabla actual. */
+  desactualizadas: string[]
   vista: Vista
   liga: Liga
   /** id de sub-rama → nombre */
@@ -206,6 +209,12 @@ export function PasoVistaPreviaConteo({
       {omitidas.length > 0 && (
         <p role="alert" className="rounded-control bg-earth-soft px-3 py-2 text-caption">
           No se pudo leer la tabla de {omitidas.map((n) => `«${n}»`).join(', ')}: sus filas no entran al total de la capa hasta que se lea.
+        </p>
+      )}
+      {desactualizadas.length > 0 && (
+        <p role="alert" className="rounded-control bg-earth-soft px-3 py-2 text-caption">
+          {desactualizadas.map((n) => `«${n}»`).join(', ')} {desactualizadas.length === 1 ? 'cambió' : 'cambiaron'} desde su aprobación: al aprobar esta liga se
+          vuelven a contar con su tabla actual, sin otra revisión. Se pide confirmación.
         </p>
       )}
 

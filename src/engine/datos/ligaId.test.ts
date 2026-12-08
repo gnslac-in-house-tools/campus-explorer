@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Vista } from './recetas.ts'
 import type { Liga } from './proyecto.ts'
-import { CAMPO_DE_ROL, ligarPorId, resolverTodos } from './ligaId.ts'
+import { CAMPO_DE_ROL, esCampoDelModelo, ligarPorId, resolverTodos } from './ligaId.ts'
 import type { Conflicto, EspacioLiga } from './ligaId.ts'
 
 function vista(filas: string[][], columnas = ['ID', 'Nombre', 'Dirección']): Vista {
@@ -178,5 +178,19 @@ describe('resolverTodos', () => {
     expect(resolverTodos(conflictos, 'anterior')).toEqual([
       { id: '1', campo: 'Dirección', valor: 'A' }, { id: '2', campo: 'Nombre', valor: 'Sala' },
     ])
+  })
+})
+
+describe('Edificio, Nivel e ID no son características', () => {
+  it('una columna «Edificio» o «Nivel» (por nombre o por rol) no llega al espacio ni da conflicto', () => {
+    const v = vista([['1-101', 'Edificio 6', '3', 'Oficina', 'P']], ['ID', 'Edificio', 'Piso', 'Nombre', 'Clave'])
+    const r = ligarPorId(v, liga({ roles: { id: 'ID', nivel: 'Piso', nombre: 'Nombre', numEspacio: 'Clave' } }), [
+      esp('g1', '1-101', { Edificio: '6', Nivel: 'N3' }),
+    ])
+    expect(Object.keys(r.asignados.g1).sort()).toEqual(['Nombre', 'Num. espacio'])
+    expect(r.conflictos).toEqual([])
+  })
+  it('esCampoDelModelo dice cuáles son', () => {
+    expect(['ID', 'Edificio', 'Nivel', 'Nombre'].map(esCampoDelModelo)).toEqual([true, true, true, false])
   })
 })

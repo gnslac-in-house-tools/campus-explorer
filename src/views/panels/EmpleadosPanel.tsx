@@ -7,7 +7,7 @@ import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
 import { useProyecto } from '../../state/proyecto.ts'
 import { fmt } from '../../engine/format.ts'
-import { nivelesVisibles } from '../../engine/metrics.ts'
+import { nivelesVisibles, textoFueraDelModelo } from '../../engine/metrics.ts'
 import { resumenNiveles, tablaEmpleados, textoPorPuesto, type TotalesEmpleados } from '../../engine/empleados.ts'
 import { fuentesDeConteo, resultadoDeConteo } from '../../engine/datos/personas.ts'
 import type { MotivoFalta } from '../../engine/datos/ligaConteo.ts'
@@ -18,6 +18,8 @@ import { TEXTO_MOTIVO } from '../liga/PasoVistaPrevia.tsx'
 import { CAMPO } from '../liga/TablaNormalizacion.tsx'
 
 const MAXIMO = 200
+/** Niveles que ya no existen en el modelo que se nombran en el aviso. */
+const MAX_FUERA = 6
 
 /** ¿Hay una liga aprobada a la capa de conteo? (la pestaña «Empleados» solo se habilita con ella) */
 export const useHayEmpleados = () => useProyecto((s) => resultadoDeConteo(s.h.presente) !== null)
@@ -70,7 +72,7 @@ function Celdas({ t, grupos, fuerte }: { t: TotalesEmpleados; grupos: string[]; 
 }
 
 function TablaNiveles() {
-  const { pr, vis, grupos: filtroGrupos } = useVista()
+  const { pr, vis, grupos: filtroGrupos, fuera } = useVista()
   const enfocar = useApp((s) => s.enfocar)
   const set = useApp((s) => s.set)
   const tabla = useMemo(
@@ -88,6 +90,17 @@ function TablaNiveles() {
       <p className="mb-2 text-caption text-ink-secondary">
         Total del nivel = cada persona una vez, aunque esté en varias sub-ramas. Puestos: los de todos los espacios del nivel. Clic en un nivel para verlo en la planta.
       </p>
+      {fuera.total > 0 && (
+        <p role="status" className="mb-2 rounded-control bg-earth-soft px-3 py-2 text-caption">
+          <span className="font-semibold">{textoFueraDelModelo(fuera.total)}</span>:{' '}
+          {fuera.niveles
+            .slice(0, MAX_FUERA)
+            .map((n) => `${nombreEdificio(n.edificio)} · ${n.nivel} (${fmt(n.n)})`)
+            .join(', ')}
+          {fuera.niveles.length > MAX_FUERA ? ` y ${fmt(fuera.niveles.length - MAX_FUERA)} niveles más` : ''}. No entran a ningún total. Si el .3dm cambió el
+          Edificio o el Nivel de sus espacios, vuelve a aprobar una liga de la capa para ubicarlas otra vez.
+        </p>
+      )}
       <div className="overflow-x-auto rounded-control border border-separator">
         <table className="w-full border-collapse text-caption">
           <thead className="bg-panel-sunken text-ink-secondary">

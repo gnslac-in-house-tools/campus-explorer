@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Liga } from './proyecto.ts'
 import type { Vista } from './recetas.ts'
-import { espaciosPorNivel, ligarPorPropiedades } from './ligaConteo.ts'
+import { espaciosPorNivel, ligarPorPropiedades, nivelesSinGeometria } from './ligaConteo.ts'
 import type { EspacioConteo, FuenteConteo } from './ligaConteo.ts'
 
 const COLS = ['Clave', 'Edificio', 'Nivel', 'Num', 'Uso', 'Dirección']
@@ -147,33 +147,24 @@ describe('ligarPorPropiedades', () => {
     expect(r.granular['g-6-102']).toBeUndefined()
   })
 
-  it('resumen cuenta los valores no vacíos por columna, sin la llave de fila', () => {
-    const r = ligarPorPropiedades([fuente('Prof', [
-      fila('P1', '6', 'N1', { Dirección: 'Arquitectura' }),
-      fila('P2', '6', 'N1', { Dirección: 'Arquitectura' }),
-      fila('P3', '6', 'N1', { Dirección: 'Diseño' }),
-      fila('P4', '6', 'N1'),
-    ], {}, { columnaLlaveFila: 'Clave' })], ESPACIOS)
-    const res = r.niveles['6|N1'].resumen
-    expect(res['Dirección']).toEqual({ Arquitectura: 2, Diseño: 1 })
-    expect(res.Clave).toBeUndefined()
-    expect(res.Edificio).toEqual({ '6': 4 })
+  it('no guarda datos de las filas por nivel (sin resumen de columnas): solo conteos', () => {
+    const r = ligarPorPropiedades([fuente('Prof', [fila('P1', '6', 'N1', { Dirección: 'Arquitectura' })])], ESPACIOS)
+    expect(Object.keys(r.niveles['6|N1']).sort()).toEqual(['clave', 'conGranular', 'flotantes', 'porSubrama', 'total', 'valores'])
   })
 
-  it('sin columnaLlaveFila no se excluye ninguna columna del resumen', () => {
-    const r = ligarPorPropiedades([fuente('Prof', [fila('P1', '6', 'N1')])], ESPACIOS)
-    expect(r.niveles['6|N1'].resumen.Clave).toEqual({ P1: 1 })
-  })
-
-  it('la fila compartida cuenta una vez en el resumen y en el granular total', () => {
+  it('la fila compartida cuenta una vez en el total y en el granular total', () => {
     const f = fila('P2', '6', 'N1', { Dirección: 'Diseño', Num: '6-101' })
     const r = ligarPorPropiedades([
       fuente('Prof', [f]), fuente('Adm', [f]),
     ], ESPACIOS)
-    expect(r.niveles['6|N1'].resumen['Dirección']).toEqual({ Diseño: 1 })
     expect(r.niveles['6|N1'].total).toBe(1)
     expect(r.niveles['6|N1'].conGranular).toBe(1)
     expect(r.granular['g-6-101']).toEqual({ total: 1, porSubrama: { Prof: 1, Adm: 1 } })
+  })
+
+  it('guarda con qué fuentes se contó (aunque una no aporte filas)', () => {
+    const r = ligarPorPropiedades([fuente('Prof', [fila('P1', '6', 'N1')]), fuente('Vacia', [])], ESPACIOS)
+    expect(r.fuentes).toEqual(['Prof', 'Vacia'])
   })
 
   it('una fila que una fuente no resuelve y otra sí, cuenta en la que sí y es faltante en la otra', () => {
@@ -203,7 +194,7 @@ describe('ligarPorPropiedades', () => {
   })
 
   it('sin fuentes devuelve un resultado vacío', () => {
-    expect(ligarPorPropiedades([], ESPACIOS)).toEqual({ niveles: {}, granular: {}, filas: {}, faltantes: [], traslapes: [] })
+    expect(ligarPorPropiedades([], ESPACIOS)).toEqual({ fuentes: [], niveles: {}, granular: {}, filas: {}, faltantes: [], traslapes: [] })
   })
 })
 
@@ -214,5 +205,15 @@ describe('espaciosPorNivel', () => {
     expect(m.get('6|N1')!.map((e) => e.guid)).toEqual(['g-6-101', 'g-6-102'])
     const inv = liga({ llaves: [...liga().llaves].reverse() })
     expect([...espaciosPorNivel(inv, ESPACIOS).keys()]).toContain('N1|6')
+  })
+})
+
+describe('nivelesSinGeometria', () => {
+  it('los niveles del resultado cuyas propiedades ya no tiene ningún espacio del modelo', () => {
+    const r = ligarPorPropiedades([fuente('Prof', [fila('P1', '6', 'N1'), fila('P2', '6', 'N2'), fila('P3', '9', 'N1')])], ESPACIOS)
+    expect(nivelesSinGeometria(r, ESPACIOS)).toEqual([])
+    // el modelo nuevo cambió el nivel de 6-201 (N2 → N3) y quitó el edificio 9
+    const nuevo = [esp('g-6-101', '6-101', '6', 'N1'), esp('g-6-201', '6-201', '6', 'N3')]
+    expect(nivelesSinGeometria(r, nuevo)).toEqual(['6|N2', '9|N1'])
   })
 })

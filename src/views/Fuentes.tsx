@@ -76,7 +76,7 @@ export function IndicadorGuardado() {
     guardado === 'error'
       ? (error ?? undefined)
       : guardado === 'solo-lectura'
-        ? 'La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan'
+        ? (error ?? 'La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan')
         : `Archivo de proyecto: ${ARCHIVO_PROYECTO}`
   return (
     <span role="status" title={title} className={`inline-flex items-center gap-1 whitespace-nowrap px-1 text-caption ${malo ? 'text-status-over' : 'text-ink-secondary'}`}>

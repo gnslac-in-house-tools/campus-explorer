@@ -3,14 +3,14 @@
 // normalización), llave granular opcional y los roles de tipo de uso (con el valor flotante), vicerrectoría y dirección.
 import { useMemo } from 'react'
 import type { Capa, Liga, Llave, Rol } from '../../engine/datos/proyecto.ts'
-import { CAMPO_DE_ROL } from '../../engine/datos/ligaId.ts'
+import { CAMPO_DE_ROL, esCampoDelModelo } from '../../engine/datos/ligaId.ts'
 import type { EspacioConteo } from '../../engine/datos/ligaConteo.ts'
 import { valoresDePropiedad } from '../../engine/datos/capas.ts'
 import { valoresDistintos, type Vista } from '../../engine/datos/recetas.ts'
 import { fmt } from '../../engine/format.ts'
 import { BOTON_SECUNDARIO } from '../Dialogo.tsx'
 import { Icon, Segmented } from '../controls.tsx'
-import { ROLES, ROLES_CONTEO, asignarRol, coincidencias as contarCoincidencias, porEdificioYNivel, proponerLlave, type Roles } from './logica.ts'
+import { ROLES_CONTEO, ROLES_ID, asignarRol, coincidencias as contarCoincidencias, porEdificioYNivel, proponerLlave, type Roles } from './logica.ts'
 import { CAMPO, TablaNormalizacion } from './TablaNormalizacion.tsx'
 
 function Bloque({ titulo, children, detalle }: { titulo: string; detalle?: string; children: React.ReactNode }) {
@@ -85,7 +85,7 @@ export function PasoLlaves({
 
       <Bloque
         titulo="Columnas y roles"
-        detalle="Cada columna llega al espacio con su nombre, o con el del campo del modelo si le das un rol. La de rol «ID» es la llave: se compara con el User Text «ID» del .3dm."
+        detalle="Cada columna llega al espacio con su nombre, o con el del campo del modelo si le das un rol. La de rol «ID» es la llave: se compara con el User Text «ID» del .3dm. Edificio, Nivel e ID nunca se escriben desde el Excel: ubican cada espacio y son la llave con que «Empleados» cuenta personas; se corrigen en el .3dm."
       >
         <div className="max-h-72 overflow-y-auto rounded-control border border-separator">
           <table className="w-full border-collapse text-caption">
@@ -116,7 +116,7 @@ export function PasoLlaves({
                         className={`${CAMPO} w-full py-0.5 text-caption`}
                       >
                         <option value="">Ninguno</option>
-                        {ROLES.map((r) => {
+                        {ROLES_ID.map((r) => {
                           const otra = roles[r] !== undefined && roles[r] !== c ? roles[r] : null
                           return (
                             <option key={r} value={r}>
@@ -127,7 +127,19 @@ export function PasoLlaves({
                         })}
                       </select>
                     </td>
-                    <td className="max-w-[9rem] truncate px-2 py-1">{rol === 'id' ? <span className="font-semibold">Llave</span> : rol ? CAMPO_DE_ROL[rol] : c}</td>
+                    <td className="max-w-[9rem] truncate px-2 py-1">
+                      {rol === 'id' ? (
+                        <span className="font-semibold">Llave</span>
+                      ) : esCampoDelModelo(rol ? CAMPO_DE_ROL[rol] : c) ? (
+                        <span className="text-ink-secondary" title="Edificio, Nivel e ID vienen del .3dm: no se escriben desde el Excel">
+                          No llega (viene del .3dm)
+                        </span>
+                      ) : rol ? (
+                        CAMPO_DE_ROL[rol]
+                      ) : (
+                        c
+                      )}
+                    </td>
                   </tr>
                 )
               })}

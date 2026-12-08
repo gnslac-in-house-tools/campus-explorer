@@ -12,8 +12,6 @@ export interface FuenteConteo {
   nombre: string
   vista: Vista
   liga: Liga
-  /** columna llave de fila de la madre; si viene, el `resumen` la excluye */
-  columnaLlaveFila?: string
 }
 export interface NivelConteo {
   /** valores 3dm de las llaves unidos con '|' (p. ej. '6|N3') */
@@ -24,11 +22,19 @@ export interface NivelConteo {
   porSubrama: Record<string, number>
   flotantes: number
   conGranular: number
-  /** columna → valor → filas (valores no vacíos; cada fila una vez) */
-  resumen: Record<string, Record<string, number>>
+  /**
+   * Ya no se calcula ni se guarda (copiaba valores de las filas al archivo compartido y nadie lo mostraba). Los
+   * archivos aprobados antes lo traen: se lee sin problema y se ignora.
+   */
+  resumen?: Record<string, Record<string, number>>
 }
 export type MotivoFalta = 'sinValor' | 'nivelSinGeometria' | 'sinNormalizar'
 export interface ResultadoConteo {
+  /**
+   * Las sub-ramas (id) con que se contó, en orden. Sirve para saber si la capa sigue al día cuando se quita o se agrega
+   * una fuente. Los archivos aprobados antes no lo traen: ver fuentesDelResultado.
+   */
+  fuentes?: string[]
   niveles: Record<string, NivelConteo>
   /** por guid de espacio */
   granular: Record<string, { total: number; porSubrama: Record<string, number> }>
@@ -160,7 +166,7 @@ export function ligarPorPropiedades(fuentes: FuenteConteo[], espacios: EspacioCo
         interna.flotante = flotante
         interna.guids = guids
         niveles[res.clave] ??= {
-          clave: res.clave, valores: res.valores, total: 0, porSubrama: {}, flotantes: 0, conGranular: 0, resumen: {},
+          clave: res.clave, valores: res.valores, total: 0, porSubrama: {}, flotantes: 0, conGranular: 0,
         }
         const n = niveles[res.clave]
         n.total++
@@ -170,22 +176,12 @@ export function ligarPorPropiedades(fuentes: FuenteConteo[], espacios: EspacioCo
           granular[guid] ??= { total: 0, porSubrama: {} }
           granular[guid].total++
         }
-        // El resumen cuenta la fila una sola vez, con los valores de la primera fuente que la resuelve.
-        columnas.forEach((col, j) => {
-          if (col === f.columnaLlaveFila) return
-          const valor = (fila[j] ?? '').trim()
-          const r = (n.resumen[col] ??= {})
-          if (valor !== '') sumar(r, valor)
-        })
       }
 
       // Cada fuente que resuelve la fila la cuenta en su `porSubrama`, en el nivel ganador.
       const n = niveles[interna.clave]
       sumar(n.porSubrama, f.subrama)
       for (const guid of interna.guids) sumar(granular[guid].porSubrama, f.subrama)
-      if (!primera) {
-        for (const col of columnas) if (col !== f.columnaLlaveFila) n.resumen[col] ??= {}
-      }
     })
   })
 
@@ -215,5 +211,39 @@ export function ligarPorPropiedades(fuentes: FuenteConteo[], espacios: EspacioCo
     }
   }
 
-  return { niveles, granular, filas, faltantes, traslapes }
+  return { fuentes: fuentes.map((f) => f.subrama), niveles, granular, filas, faltantes, traslapes }
+}
+
+/**
+ * Las sub-ramas con que se contó un resultado. Los archivos aprobados antes de guardar `fuentes` no lo traen: se
+ * deducen de las filas, las faltantes y los conteos por nivel (una fuente sin ninguna fila no se puede deducir).
+ */
+export function fuentesDelResultado(r: ResultadoConteo): string[] {
+  if (r.fuentes) return r.fuentes
+  const s = new Set<string>()
+  for (const f of Object.values(r.filas)) for (const x of f.subramas) s.add(x)
+  for (const f of r.faltantes) s.add(f.subrama)
+  for (const n of Object.values(r.niveles)) for (const x of Object.keys(n.porSubrama)) s.add(x)
+  return [...s]
+}
+
+/**
+ * Los niveles (clave) del resultado cuyas propiedades ya no tiene ningún espacio del modelo: p. ej. un .3dm nuevo
+ * que cambió el Edificio o el Nivel de sus espacios. Sus personas ya no se pueden ubicar en el tablero.
+ */
+export function nivelesSinGeometria(r: ResultadoConteo, espacios: EspacioConteo[]): string[] {
+  // las combinaciones presentes en el modelo, por juego de propiedades (cada nivel trae las suyas)
+  const presentes = new Map<string, Set<string>>()
+  const out: string[] = []
+  for (const n of Object.values(r.niveles)) {
+    const props = Object.keys(n.valores).sort()
+    const firma = props.join(SEP)
+    let hay = presentes.get(firma)
+    if (!hay) {
+      hay = new Set(espacios.map((e) => props.map((k) => e.props[k] ?? '').join(SEP)))
+      presentes.set(firma, hay)
+    }
+    if (!hay.has(props.map((k) => n.valores[k]).join(SEP))) out.push(n.clave)
+  }
+  return out.sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
 }

@@ -15,8 +15,22 @@ export interface Carpeta {
   leer(nombre: string): Promise<ArrayBuffer>
   /** lastModified del archivo; null si no existe. */
   fecha(nombre: string): Promise<number | null>
-  /** Texto (el archivo de proyecto) o bytes (un .xlsx exportado). Lanza Error('La carpeta es de solo lectura') si !escribible. */
+  /**
+   * Texto (el archivo de proyecto) o bytes (un .xlsx exportado). Lanza ErrorSoloLectura si !escribible o si el sistema
+   * no deja escribir (p. ej. una carpeta de red de solo lectura abierta con permiso del navegador). Si la escritura
+   * falla a medias, el archivo anterior se queda como estaba.
+   */
   escribir(nombre: string, datos: string | ArrayBuffer): Promise<void>
+}
+
+export const MENSAJE_SOLO_LECTURA = 'La carpeta es de solo lectura'
+
+/** La carpeta no deja escribir: por cómo se abrió o porque el sistema (permisos, red) no lo permite. */
+export class ErrorSoloLectura extends Error {
+  constructor(mensaje = MENSAJE_SOLO_LECTURA) {
+    super(mensaje)
+    this.name = 'ErrorSoloLectura'
+  }
 }
 
 export interface Clasificados {

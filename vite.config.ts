@@ -50,7 +50,15 @@ function campusCarpetaDev(): Plugin {
               if (!nombre.toLowerCase().endsWith('.json') && nombre !== 'espacios-desde-3dm.xlsx') return fin(403, 'Solo se escriben archivos .json')
               const partes: Buffer[] = []
               for await (const p of req) partes.push(p as Buffer)
-              await fs.writeFile(ruta, Buffer.concat(partes))
+              // a un temporal y luego se renombra: una escritura fallida no deja el archivo a medias
+              const temporal = `${ruta}.${process.pid}.tmp`
+              try {
+                await fs.writeFile(temporal, Buffer.concat(partes))
+                await fs.rename(temporal, ruta)
+              } catch (e) {
+                await fs.rm(temporal, { force: true })
+                throw e
+              }
               return fin(204)
             }
             return fin(405, 'Método no permitido')

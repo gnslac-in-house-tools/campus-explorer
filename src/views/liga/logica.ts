@@ -2,7 +2,7 @@
 // decisiones previas que ya no aplican y la liga aprobada. Por propiedades (conteo): llaves y roles propuestos, la liga
 // en borrador, el resumen de la vista previa y la liga aprobada con toda su capa. Y el texto del aviso de «el Excel
 // cambió».
-import { CAMPO_DE_ROL, ligarPorId, type Conflicto, type EspacioLiga } from '../../engine/datos/ligaId.ts'
+import { CAMPO_DE_ROL, esCampoDelModelo, ligarPorId, type Conflicto, type EspacioLiga } from '../../engine/datos/ligaId.ts'
 import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
 import { nuevoId, type Decision, type Liga, type Llave, type Proyecto, type Rol } from '../../engine/datos/proyecto.ts'
 import { huellaDatos, valoresDePropiedad } from '../../engine/datos/capas.ts'
@@ -29,10 +29,16 @@ const plegar = (s: string): string => s.normalize('NFD').replace(/\p{Diacritic}/
 export const columnaPorNombre = (columnas: string[], nombre: string): string | undefined =>
   columnas.find((x) => plegar(x) === plegar(nombre))
 
-/** Rol de cada columna cuyo nombre es el del campo del modelo (sin acentos ni mayúsculas). */
-export function proponerRoles(columnas: string[]): Roles {
+/**
+ * Los roles de la liga por ID: sin Edificio ni Nivel, que la capa «Espacios» nunca escribe (ver CAMPOS_DEL_MODELO);
+ * el ID sí, porque es la llave.
+ */
+export const ROLES_ID: Rol[] = ROLES.filter((r) => r === 'id' || !esCampoDelModelo(CAMPO_DE_ROL[r]))
+
+/** Rol de cada columna cuyo nombre es el del campo del modelo (sin acentos ni mayúsculas), entre `roles`. */
+export function proponerRoles(columnas: string[], roles: Rol[] = ROLES): Roles {
   const r: Roles = {}
-  for (const rol of ROLES) {
+  for (const rol of roles) {
     const c = columnaPorNombre(columnas, CAMPO_DE_ROL[rol])
     if (c !== undefined && !Object.values(r).includes(c)) r[rol] = c
   }
