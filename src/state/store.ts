@@ -131,6 +131,8 @@ interface State {
   /** Stats: jerarquía, gráfica, medida del tamaño y «expandir al siguiente nivel» (todo el nivel 2 a la vez). */
   stats: { dim: StatsDim; grafica: StatsGrafica; medida: StatsMedida; expandir: boolean }
   calculadora: boolean
+  /** Ventana emergente de filtros (botón «Filtros» de la barra superior). */
+  filtrosAbiertos: boolean
   /** Panel «Carpeta» (nombre, archivos usados, guardado, cambiar carpeta). */
   panelCarpeta: boolean
   /** Ventana de datos (pantalla completa). */
@@ -222,6 +224,7 @@ export const useApp = create<State>((set, get) => {
     masKpis: false,
     stats: { dim: 'espacio', grafica: 'treemap', medida: 'area', expandir: false, ...v.stats },
     calculadora: false,
+    filtrosAbiertos: false,
     panelCarpeta: false,
     datos: false,
     nodoDatos: null,

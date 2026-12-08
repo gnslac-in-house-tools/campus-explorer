@@ -1,12 +1,16 @@
-// Barra de filtros arriba (menús desplegables): Edificio, Nivel, Tipo de espacio (agrupado por categoría),
-// Vicerrectoría (agrupada por dirección), Grupo (sub-ramas de la capa «Empleados»), Tipología, Reservable y Validación. Cada opción dice cuántos espacios quedan con los demás filtros.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+// Filtros en una ventana emergente con fondo oscuro, que abre el botón «Filtros» de la barra superior (menús
+// desplegables): Edificio, Nivel, Tipo de espacio (agrupado por categoría), Vicerrectoría (agrupada por dirección),
+// Grupo (sub-ramas de la capa «Empleados»), Tipología, Reservable y Validación. Cada opción dice cuántos espacios
+// quedan con los demás filtros.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp, type FiltroKey } from '../state/store.ts'
 import { pasa, useVista, vrTok, dirTok } from '../state/derived.ts'
 import { estadoPadre, hijoOn, toggleHijo, togglePadre, PAR } from '../state/seleccion.ts'
 import { ordenEdificios, ordenNivel } from '../engine/params.ts'
 import { catVar, edificioVar, nombreEdificio, ordenCategoria, paletaVicerrectorias } from './colors.ts'
 import { Icon } from './controls.tsx'
+import { useEscape } from './Dialogo.tsx'
 
 interface Item {
   key: string
@@ -28,8 +32,8 @@ function Desplegable({
   onItem,
   onLimpiar,
   activo,
-  ancho = 'w-[18rem]',
   nota,
+  alMenu,
 }: {
   titulo: string
   resumen: ReactNode
@@ -38,11 +42,17 @@ function Desplegable({
   onItem?: (key: string, hermanos: string[]) => void
   onLimpiar: () => void
   activo: boolean
-  ancho?: string
   /** aclaración al pie del menú */
   nota?: string
+  /** Avisa a la ventana cuando este menú se abre (+1) o se cierra (-1): Escape cierra primero el menú. */
+  alMenu?: (d: 1 | -1) => void
 }) {
   const [abierto, setAbierto] = useState(false)
+  useEffect(() => {
+    if (!abierto || !alMenu) return
+    alMenu(1)
+    return () => alMenu(-1)
+  }, [abierto, alMenu])
   const [q, setQ] = useState('')
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
   const caja = useRef<HTMLDivElement>(null)
@@ -73,23 +83,23 @@ function Desplegable({
     </span>
   )
   return (
-    <div ref={caja} className="relative shrink-0">
+    <div ref={caja} className="relative min-w-0">
       <button
         onClick={() => setAbierto(!abierto)}
         aria-expanded={abierto}
         aria-haspopup="listbox"
-        className={`pressable flex h-[34px] items-center gap-2 rounded-control border px-3 text-left text-label ${
+        className={`pressable flex h-[34px] w-full items-center gap-2 rounded-control border px-3 text-left text-label ${
           activo ? 'border-ink bg-panel' : 'border-separator bg-panel hover:bg-hover'
         }`}
       >
         <span className="text-ink-secondary">{titulo}</span>
-        <span className="max-w-[11rem] truncate font-semibold">{resumen}</span>
-        <span className={`text-ink-secondary transition ${abierto ? 'rotate-180' : ''}`}>
+        <span className="min-w-0 truncate font-semibold">{resumen}</span>
+        <span className={`ml-auto text-ink-secondary transition ${abierto ? 'rotate-180' : ''}`}>
           <Icon name="chevron" size={14} />
         </span>
       </button>
       {abierto && (
-        <div className={`glass sheet-in absolute left-0 top-full z-40 mt-1 ${ancho} max-w-[calc(100vw-1.5rem)] p-2`} role="listbox" aria-multiselectable aria-label={titulo}>
+        <div className="glass sheet-in absolute inset-x-0 top-full z-40 mt-1 p-2" role="listbox" aria-multiselectable aria-label={titulo}>
           <div className="mb-1.5 flex items-center gap-2">
             {total > 10 ? (
               <label className="flex flex-1 items-center gap-2 rounded-control bg-panel px-2 py-1.5 shadow-control">
@@ -167,7 +177,7 @@ function Desplegable({
 
 const resumenDe = (n: number, uno: () => string, todos = 'Todos') => (n === 0 ? todos : n === 1 ? uno() : `${n} elegidos`)
 
-export function BarraFiltros() {
+function BarraFiltros({ alMenu }: { alMenu: (d: 1 | -1) => void }) {
   const v = useVista()
   const f = useApp((s) => s.filtros)
   const q = useApp((s) => s.busqueda)
@@ -281,81 +291,120 @@ export function BarraFiltros() {
       onGrupo={(x) => alternar(k, x)}
       onLimpiar={() => set({ filtros: { ...f, [k]: [] } })}
       activo={f[k].length > 0}
-      ancho="w-[14rem]"
+      alMenu={alMenu}
     />
   )
 
-  const activos = Object.values(f).reduce((t, x) => t + x.length, 0) + (q ? 1 : 0)
-  // filtros sin menú (de versiones anteriores o del panel de vicerrectorías): visibles para poder quitarlos
-
   return (
-    <section aria-label="Filtros" className="relative z-30 mx-gutter mb-gutter flex shrink-0 flex-wrap items-center gap-2">
-      <span className="eyebrow mr-1 hidden shrink-0 items-center gap-1.5 sm:flex">
-        <Icon name="filter" size={14} /> Filtros
-      </span>
-      <Desplegable
-        titulo="Edificio"
-        resumen={resumenDe(f.edificio.length, () => nombreEdificio(f.edificio[0]))}
-        grupos={gEdif}
-        onGrupo={cambiarEdificio}
-        onLimpiar={() => enfocar(null)}
-        activo={f.edificio.length > 0}
-        ancho="w-[15rem]"
-      />
-      <Desplegable
-        titulo="Nivel"
-        resumen={resumenDe(f.nivel.length, () => op.etiq.get(f.nivel[0]) ?? f.nivel[0])}
-        grupos={gNivel}
-        onGrupo={cambiarNivel}
-        onLimpiar={() => set({ filtros: { ...f, nivel: [] } })}
-        activo={f.nivel.length > 0}
-        ancho="w-[14rem]"
-      />
-      <Desplegable
-        titulo="Tipo de espacio"
-        resumen={resumenPar('espacio', 'Todos')}
-        grupos={gEsp}
-        onGrupo={(p) => set({ filtros: togglePadre(f, 'categoria', 'tipo', p) })}
-        onItem={(k, hs) => set({ filtros: toggleHijo(f, 'categoria', 'tipo', k, hs) })}
-        onLimpiar={() => set({ filtros: { ...f, categoria: [], tipo: [] } })}
-        activo={f.categoria.length + f.tipo.length > 0}
-        ancho="w-[20rem]"
-      />
-      <Desplegable
-        titulo="Vicerrectoría"
-        resumen={resumenPar('organizacion', 'Todas')}
-        grupos={gOrg}
-        onGrupo={(p) => set({ filtros: togglePadre(f, 'vicerrectoria', 'direccion', p) })}
-        onItem={(k, hs) => set({ filtros: toggleHijo(f, 'vicerrectoria', 'direccion', k, hs) })}
-        onLimpiar={() => set({ filtros: { ...f, vicerrectoria: [], direccion: [] } })}
-        activo={f.vicerrectoria.length + f.direccion.length > 0}
-        ancho="w-[22rem]"
-      />
-      <Desplegable
-        titulo="Grupo"
-        resumen={resumenDe(f.grupo.length, () => f.grupo[0])}
-        grupos={gGrupo}
-        onGrupo={cambiarGrupo}
-        onLimpiar={() => set({ filtros: { ...f, grupo: [] } })}
-        activo={f.grupo.length > 0}
-        ancho="w-[17rem]"
-        nota="Espacios de los niveles con personas del grupo; las métricas de personas cuentan solo a ese grupo."
-      />
-      {menuSimple('tipologia', 'Tipología', op.tip)}
-      {menuSimple('reservable', 'Reservable', op.res, ['Sí', 'No'])}
-      {menuSimple('validacion', 'Validación', op.val, ['Completo', 'Por validar'])}
-      <label className="flex h-[34px] w-[13rem] shrink-0 items-center gap-2 rounded-control border border-separator bg-panel px-2.5">
+    <>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Desplegable
+          titulo="Edificio"
+          resumen={resumenDe(f.edificio.length, () => nombreEdificio(f.edificio[0]))}
+          grupos={gEdif}
+          onGrupo={cambiarEdificio}
+          onLimpiar={() => enfocar(null)}
+          activo={f.edificio.length > 0}
+          alMenu={alMenu}
+        />
+        <Desplegable
+          titulo="Nivel"
+          resumen={resumenDe(f.nivel.length, () => op.etiq.get(f.nivel[0]) ?? f.nivel[0])}
+          grupos={gNivel}
+          onGrupo={cambiarNivel}
+          onLimpiar={() => set({ filtros: { ...f, nivel: [] } })}
+          activo={f.nivel.length > 0}
+          alMenu={alMenu}
+        />
+        <Desplegable
+          titulo="Tipo de espacio"
+          resumen={resumenPar('espacio', 'Todos')}
+          grupos={gEsp}
+          onGrupo={(p) => set({ filtros: togglePadre(f, 'categoria', 'tipo', p) })}
+          onItem={(k, hs) => set({ filtros: toggleHijo(f, 'categoria', 'tipo', k, hs) })}
+          onLimpiar={() => set({ filtros: { ...f, categoria: [], tipo: [] } })}
+          activo={f.categoria.length + f.tipo.length > 0}
+          alMenu={alMenu}
+        />
+        <Desplegable
+          titulo="Vicerrectoría"
+          resumen={resumenPar('organizacion', 'Todas')}
+          grupos={gOrg}
+          onGrupo={(p) => set({ filtros: togglePadre(f, 'vicerrectoria', 'direccion', p) })}
+          onItem={(k, hs) => set({ filtros: toggleHijo(f, 'vicerrectoria', 'direccion', k, hs) })}
+          onLimpiar={() => set({ filtros: { ...f, vicerrectoria: [], direccion: [] } })}
+          activo={f.vicerrectoria.length + f.direccion.length > 0}
+          alMenu={alMenu}
+        />
+        <Desplegable
+          titulo="Grupo"
+          resumen={resumenDe(f.grupo.length, () => f.grupo[0])}
+          grupos={gGrupo}
+          onGrupo={cambiarGrupo}
+          onLimpiar={() => set({ filtros: { ...f, grupo: [] } })}
+          activo={f.grupo.length > 0}
+          alMenu={alMenu}
+          nota="Espacios de los niveles con personas del grupo; las métricas de personas cuentan solo a ese grupo."
+        />
+        {menuSimple('tipologia', 'Tipología', op.tip)}
+        {menuSimple('reservable', 'Reservable', op.res, ['Sí', 'No'])}
+        {menuSimple('validacion', 'Validación', op.val, ['Completo', 'Por validar'])}
+      </div>
+      <label className="mt-3 flex h-[34px] items-center gap-2 rounded-control border border-separator bg-panel px-2.5">
         <Icon name="search" size={14} />
         <input placeholder="Buscar ID o nombre" aria-label="Buscar espacios" value={q} onChange={(e) => set({ busqueda: e.target.value })} className="min-w-0 flex-1 bg-transparent text-label outline-none" />
       </label>
-      {activos > 0 && (
-        <button onClick={limpiar} className="pressable flex h-[34px] shrink-0 items-center gap-1.5 rounded-control px-2.5 text-label font-medium text-ink-secondary hover:bg-hover hover:text-ink">
-          <Icon name="reset" size={14} /> Limpiar
-        </button>
-      )}
-      <span className="num ml-auto hidden shrink-0 text-caption text-ink-secondary 2xl:inline">
-        {v.vis.length} de {v.pr.spaces.length} espacios
-      </span>
-    </section>
+      <div className="mt-4 flex items-center gap-2 border-t border-separator pt-3">
+        <span className="num text-caption text-ink-secondary">
+          {v.vis.length} de {v.pr.spaces.length} espacios
+        </span>
+        {activosDe(f, q) > 0 && (
+          <button onClick={limpiar} className="pressable ml-auto flex h-[32px] items-center gap-1.5 rounded-control px-2.5 text-label font-medium text-ink-secondary hover:bg-hover hover:text-ink">
+            <Icon name="reset" size={14} /> Limpiar
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Filtros elegidos (cada valor cuenta uno) más la búsqueda. */
+function activosDe(f: Record<FiltroKey, string[]>, q: string) {
+  return Object.values(f).reduce((t, x) => t + x.length, 0) + (q.trim() ? 1 : 0)
+}
+
+/** Cuántos filtros hay puestos, para el botón de la barra superior. */
+export function useFiltrosActivos() {
+  const f = useApp((s) => s.filtros)
+  const q = useApp((s) => s.busqueda)
+  return activosDe(f, q)
+}
+
+/** La ventana emergente: fondo oscuro, clic fuera o Escape la cierran (Escape cierra antes un menú abierto). */
+export function VentanaFiltros() {
+  const abierta = useApp((s) => s.filtrosAbiertos)
+  const set = useApp((s) => s.set)
+  const [menus, setMenus] = useState(0)
+  const alMenu = useCallback((d: 1 | -1) => setMenus((n) => Math.max(0, n + d)), [])
+  const cerrar = () => set({ filtrosAbiertos: false })
+  useEscape(cerrar, abierta && menus === 0)
+  if (!abierta) return null
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-black/60 p-4 pt-[8vh]" onClick={cerrar}>
+      <div role="dialog" aria-modal aria-label="Filtros" className="panel h-fit w-[min(46rem,100%)] shadow-sheet" onClick={(e) => e.stopPropagation()}>
+        <header className="flex items-center justify-between gap-3 border-b border-separator px-panel-pad py-3">
+          <h2 className="flex items-center gap-2 text-headline">
+            <Icon name="filter" /> Filtros
+          </h2>
+          <button onClick={cerrar} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar filtros">
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="px-panel-pad py-4">
+          <BarraFiltros alMenu={alMenu} />
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }

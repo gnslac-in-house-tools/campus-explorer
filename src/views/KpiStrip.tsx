@@ -1,6 +1,6 @@
 // Franja de KPIs en dos filas: la del modelo (m², puestos, densidades, colaboración, socialización y datos
 // verificados, con acento amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
-// flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que el botón bajo «Cifras de» expande.
+// flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que el botón + / − junto a «Colaboradores» expande.
 // Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Clic en una cifra: su
 // fórmula en la calculadora.
 import { KPIS_PRINCIPALES, KPIS_SECUNDARIOS, type Kpi } from '../engine/metrics.ts'
@@ -54,22 +54,21 @@ ${tip}`} className="flex min-w-0 items-baseline gap-1.5 bg-panel-sunken px-3 py-
   )
 }
 
-/** Expande o compacta la fila de colaboradores (va debajo de «Cifras de…»). */
+/** + / − junto a «Colaboradores»: expande o compacta esa fila. */
 function BotonColaboradores() {
   const mas = useApp((s) => s.masKpis)
   const set = useApp((s) => s.set)
+  const texto = mas ? 'Compactar colaboradores' : 'Expandir colaboradores'
   return (
     <button
       onClick={() => set({ masKpis: !mas })}
       aria-expanded={mas}
       aria-controls="kpis-colaboradores"
-      className="pressable mt-1 flex w-fit items-center gap-1 whitespace-nowrap rounded-pill border border-separator px-2 py-[1px] text-caption font-medium text-ink-secondary hover:bg-hover hover:text-ink"
+      aria-label={texto}
+      title={texto}
+      className="pressable ml-auto grid h-[22px] w-[22px] shrink-0 place-items-center rounded-pill border border-separator text-ink-secondary hover:bg-hover hover:text-ink"
     >
-      <Icon name="people" size={12} />
-      {mas ? 'Compactar colaboradores' : 'Expandir colaboradores'}
-      <span className={`transition ${mas ? 'rotate-180' : ''}`}>
-        <Icon name="chevron" size={12} />
-      </span>
+      <Icon name={mas ? 'minus' : 'plus'} size={12} />
     </button>
   )
 }
@@ -93,7 +92,6 @@ function Alcance() {
         <span className="eyebrow">{eyebrow}</span>
         <span className="truncate text-headline">{titulo}</span>
         {detalle && <span className="truncate text-caption text-ink-secondary">{detalle}</span>}
-        <BotonColaboradores />
       </div>
       {quitar && (
         <button
@@ -127,12 +125,13 @@ export function KpiStrip() {
         id="kpis-colaboradores"
         className="grid grid-cols-2 gap-px border-t border-separator bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:divide-x lg:divide-separator lg:overflow-x-auto lg:bg-panel-sunken lg:no-scrollbar [&>button]:bg-panel-sunken"
       >
-        <div className={`col-span-full hidden shrink-0 items-center gap-2 px-4 lg:flex lg:w-[17rem] lg:max-w-[17rem] ${mas ? '' : 'py-1.5'}`}>
+        <div className={`col-span-full flex shrink-0 items-center gap-2 bg-panel-sunken px-4 lg:w-[17rem] lg:max-w-[17rem] ${mas ? 'py-1.5 lg:py-0' : 'py-1.5'}`}>
           <Icon name="people" size={mas ? 16 : 14} />
           <div className={`flex min-w-0 ${mas ? 'flex-col' : 'items-baseline gap-2'}`}>
             <span className="eyebrow">Colaboradores</span>
             <span className="truncate text-caption text-ink-secondary">{mas ? 'capa Empleados, por nivel · no es asistencia' : 'no es asistencia'}</span>
           </div>
+          <BotonColaboradores />
         </div>
         {KPIS_SECUNDARIOS.map((id) => (
           <Celda key={id} k={kpis[id]} compacta={!mas} />

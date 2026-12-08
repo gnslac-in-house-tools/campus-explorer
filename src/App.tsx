@@ -5,7 +5,7 @@ import { useApp, type Tab } from './state/store.ts'
 import { useProyecto } from './state/proyecto.ts'
 import { VistaContext, useComputeVista } from './state/derived.ts'
 import { KpiStrip } from './views/KpiStrip.tsx'
-import { BarraFiltros } from './views/Filtros.tsx'
+import { VentanaFiltros, useFiltrosActivos } from './views/Filtros.tsx'
 import { Viewport3D } from './views/scene/Viewport3D.tsx'
 import { Plan2D } from './views/plan/Plan2D.tsx'
 import { BarraVisor, Controles3D, ViewportOverlay } from './views/ViewportOverlay.tsx'
@@ -106,6 +106,8 @@ function TopBar() {
   const set = useApp((s) => s.set)
   const data = useApp((s) => s.data)
   const datos = useApp((s) => s.datos)
+  const filtrosAbiertos = useApp((s) => s.filtrosAbiertos)
+  const nFiltros = useFiltrosActivos()
   const carpeta = useProyecto((s) => s.carpeta)
   const tema = useTema((s) => s.tema)
   const alternar = useTema((s) => s.alternar)
@@ -149,6 +151,10 @@ function TopBar() {
             { value: 'ver', label: <><span className="sm:hidden">Verificados</span><span className="hidden sm:inline">Solo verificados</span></>, title: 'Solo espacios con validación completa' },
           ]}
         />
+        <BarButton label={nFiltros ? `Filtros: ${nFiltros} ${nFiltros === 1 ? 'activo' : 'activos'}` : 'Filtros'} active={filtrosAbiertos} onClick={() => set({ filtrosAbiertos: !filtrosAbiertos })} disabled={!data}>
+          <Icon name="filter" /> <span className="hidden lg:inline">Filtros</span>
+          {nFiltros > 0 && <span className={`num grid h-[18px] min-w-[18px] place-items-center rounded-pill px-1 text-caption ${filtrosAbiertos ? 'bg-on-ink text-ink' : 'bg-ink text-on-ink'}`}>{nFiltros}</span>}
+        </BarButton>
         <BarButton label="Calculadora de KPIs" active={calc} onClick={() => set({ calculadora: !calc })} disabled={!data}>
           <Icon name="calc" /> <span className="hidden lg:inline">Calculadora</span>
         </BarButton>
@@ -174,7 +180,7 @@ function Cuerpo() {
   const foco = useFoco()
   return (
     <>
-      <BarraFiltros />
+      <VentanaFiltros />
       <KpiStrip />
       {/* en pantallas angostas el panel baja debajo del visor y se desplaza toda la página */}
       <div className="relative flex shrink-0 flex-col gap-gutter p-gutter lg:min-h-0 lg:flex-1 lg:shrink lg:flex-row lg:overflow-hidden">
@@ -210,7 +216,7 @@ function Cuerpo() {
         <aside
           id="panel-lateral"
           aria-label={tab === 'vicerrectorias' ? 'Vicerrectorías' : tab === 'empleados' ? 'Empleados' : 'Tablero del modelo'}
-          className={`panel shrink-0 overflow-x-hidden lg:overflow-y-auto ${tab === 'vicerrectorias' || tab === 'empleados' ? 'lg:w-[min(44rem,48%)]' : 'lg:w-side-panel'}`}
+          className="panel shrink-0 overflow-x-hidden lg:w-[calc((100%-var(--gutter))/4)] lg:overflow-y-auto"
           style={anilloFoco(foco)}
         >
           <EtiquetaFoco variante="barra" />

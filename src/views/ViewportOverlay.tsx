@@ -1,5 +1,5 @@
 // Barra del visor (color, vista, encuadre y navegación por edificio) y lo que flota sobre él: separar niveles abajo a
-// la izquierda y la leyenda abajo a la derecha. Los filtros están arriba de la página (Filtros.tsx).
+// la izquierda y la leyenda abajo a la derecha. Los filtros están en una ventana emergente (botón «Filtros» de la barra superior, Filtros.tsx).
 import { useMemo, useState } from 'react'
 import { edificioFoco, useApp } from '../state/store.ts'
 import { useVista, useVrFoco } from '../state/derived.ts'

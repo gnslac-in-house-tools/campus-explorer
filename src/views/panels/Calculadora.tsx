@@ -1,7 +1,8 @@
 // Calculadora: todas las reglas que mueven los KPIs, editables, con cada fórmula escrita y sustituida con los valores
 // de la vista. Los cambios se guardan en el archivo de proyecto de la carpeta (y se deshacen con Ctrl+Z);
-// «Restablecer» vuelve a los valores por defecto.
+// «Restablecer» vuelve a los valores por defecto. Se abre como ventana emergente con fondo oscuro.
 import { useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
 import { KPIS_PRINCIPALES, KPIS_SECUNDARIOS } from '../../engine/metrics.ts'
@@ -34,39 +35,44 @@ export function Calculadora() {
   const reset = useApp((s) => s.resetParams)
   const escribible = useProyecto((s) => s.carpeta?.escribible ?? false)
   if (!abierta) return null
-  return (
-    <aside
-      aria-label="Calculadora de KPIs"
-      className="sheet-in panel fixed inset-0 z-40 flex flex-col overflow-hidden rounded-none shadow-sheet lg:absolute lg:inset-auto lg:bottom-gutter lg:right-gutter lg:top-0 lg:w-[min(46rem,calc(100%-2*var(--gutter)))] lg:rounded-panel"
-    >
-      <header className="flex items-center justify-between gap-3 border-b border-separator px-panel-pad py-3">
-        <div>
-          <h2 className="text-headline">Calculadora</h2>
-          <p className="text-caption text-ink-secondary">
-            Cada KPI con su fórmula y los valores de la vista. Cambia un parámetro y todo se recalcula.
-            {escribible
-              ? ' Tus cambios se guardan en el archivo de proyecto de la carpeta; Ctrl+Z los deshace.'
-              : ' La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan.'}
-          </p>
+  return createPortal(
+    <div className="fixed inset-0 z-40 flex justify-center bg-black/60 p-4 pt-[6vh]" onClick={(e) => e.target === e.currentTarget && set({ calculadora: false })}>
+      <div
+        role="dialog"
+        aria-modal
+        aria-label="Calculadora de KPIs"
+        className="sheet-in panel flex h-fit max-h-[88svh] w-[min(46rem,100%)] flex-col overflow-hidden shadow-sheet"
+      >
+        <header className="flex items-center justify-between gap-3 border-b border-separator px-panel-pad py-3">
+          <div>
+            <h2 className="text-headline">Calculadora</h2>
+            <p className="text-caption text-ink-secondary">
+              Cada KPI con su fórmula y los valores de la vista. Cambia un parámetro y todo se recalcula.
+              {escribible
+                ? ' Tus cambios se guardan en el archivo de proyecto de la carpeta; Ctrl+Z los deshace.'
+                : ' La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1">
+            <button onClick={reset} className="pressable flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-label font-medium hover:bg-hover" title="Volver a los valores por defecto">
+              <Icon name="reset" size={14} /> Restablecer
+            </button>
+            <button onClick={() => set({ calculadora: false })} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar calculadora">
+              <Icon name="close" />
+            </button>
+          </div>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Formulas />
+          <Categorias />
+          <Puestos />
+          <Umbrales />
+          <Correcciones />
+          <ValidacionArea />
         </div>
-        <div className="flex items-center gap-1">
-          <button onClick={reset} className="pressable flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-label font-medium hover:bg-hover" title="Volver a los valores por defecto">
-            <Icon name="reset" size={14} /> Restablecer
-          </button>
-          <button onClick={() => set({ calculadora: false })} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar calculadora">
-            <Icon name="close" />
-          </button>
-        </div>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Formulas />
-        <Categorias />
-        <Puestos />
-        <Umbrales />
-        <Correcciones />
-        <ValidacionArea />
       </div>
-    </aside>
+    </div>,
+    document.body,
   )
 }
 

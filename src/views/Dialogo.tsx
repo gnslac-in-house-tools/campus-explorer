@@ -37,7 +37,7 @@ export function Dialogo({
 }) {
   useEscape(() => onCerrar?.(), !!onCerrar)
   return (
-    <div className={`fixed inset-0 ${z} grid place-items-center bg-black/30 p-4`} onClick={onCerrar}>
+    <div className={`fixed inset-0 ${z} grid place-items-center bg-black/60 p-4`} onClick={onCerrar}>
       <div
         role="dialog"
         aria-modal

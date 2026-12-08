@@ -88,6 +88,8 @@ export function BarButton({
 
 const PATHS: Record<string, ReactNode> = {
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   calc: (
     <>
       <rect x="5" y="3" width="14" height="18" rx="2" />

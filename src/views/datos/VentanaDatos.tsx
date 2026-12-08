@@ -1,4 +1,4 @@
-// Ventana de datos (pantalla completa sobre el visor): el árbol de madres, ramas y sub-ramas a la izquierda y, a la
+// Ventana de datos (emergente, grande, con fondo oscuro sobre el visor): el árbol de madres, ramas y sub-ramas a la izquierda y, a la
 // derecha, la tabla del nodo elegido. Madre: solo lectura. Rama: columnas. Sub-rama: filtros y filas ocultas.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useApp, type NodoDatos } from '../../state/store.ts'
@@ -270,54 +270,56 @@ export function VentanaDatos() {
   const adelante = futuro[0]?.etiqueta
 
   return (
-    <div role="dialog" aria-modal aria-label="Datos" className="fixed inset-0 z-40 flex flex-col bg-canvas">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-panel px-gutter py-2">
-        <h2 className="text-headline">Datos</h2>
-        <span className="truncate text-caption text-ink-secondary">{carpeta.nombre}</span>
-        <IndicadorGuardado />
-        <div className="ml-auto flex items-center gap-1">
-          <button onClick={deshacer} disabled={!atras} className={`${BOTON_SECUNDARIO} bg-transparent`} title={atras ? `Deshacer: ${atras} (Ctrl+Z)` : 'Nada que deshacer'}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="reset" size={14} /> Deshacer
-            </span>
-          </button>
-          <button onClick={rehacer} disabled={!adelante} className={`${BOTON_SECUNDARIO} bg-transparent`} title={adelante ? `Rehacer: ${adelante} (Ctrl+Y)` : 'Nada que rehacer'}>
-            Rehacer
-          </button>
-          <button onClick={() => set({ datos: false })} className="pressable ml-2 rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar datos (Escape)" title="Cerrar (Escape)">
-            <Icon name="close" />
-          </button>
-        </div>
-      </header>
-      {/* la franja de la barra superior queda tapada por esta ventana: aquí también */}
-      <AvisoCambioExterno />
-      <AvisoLigas />
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-72 shrink-0 border-r border-separator bg-panel">
-          <Arbol nodo={n} onElegir={elegir} />
-        </aside>
-        <main className="min-w-0 flex-1 bg-panel">
-          {!n ? (
-            <div className="grid h-full place-items-center p-8">
-              <div className="max-w-md text-center">
-                <h3 className="text-headline">Todavía no hay tabla madre</h3>
-                <p className="mt-2 text-body text-ink-secondary">
-                  La madre es una hoja de un Excel de la carpeta. Sobre ella armas ramas (qué columnas) y sub-ramas (qué filas).
-                </p>
-                <button onClick={() => set({ nuevaMadre: true })} disabled={!hayExcel} className={`${BOTON_PRIMARIO} mt-4`}>
-                  Elegir tabla madre…
-                </button>
-                {!hayExcel && <p className="mt-2 text-caption text-status-over">La carpeta no tiene archivos .xlsx.</p>}
+    <div className="fixed inset-0 z-40 bg-black/60 p-2 sm:p-6" onClick={(e) => e.target === e.currentTarget && set({ datos: false })}>
+      <div role="dialog" aria-modal aria-label="Datos" className="sheet-in mx-auto flex h-full max-w-[100rem] flex-col overflow-hidden rounded-panel bg-canvas shadow-sheet">
+        <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-panel px-gutter py-2">
+          <h2 className="text-headline">Datos</h2>
+          <span className="truncate text-caption text-ink-secondary">{carpeta.nombre}</span>
+          <IndicadorGuardado />
+          <div className="ml-auto flex items-center gap-1">
+            <button onClick={deshacer} disabled={!atras} className={`${BOTON_SECUNDARIO} bg-transparent`} title={atras ? `Deshacer: ${atras} (Ctrl+Z)` : 'Nada que deshacer'}>
+              <span className="inline-flex items-center gap-1">
+                <Icon name="reset" size={14} /> Deshacer
+              </span>
+            </button>
+            <button onClick={rehacer} disabled={!adelante} className={`${BOTON_SECUNDARIO} bg-transparent`} title={adelante ? `Rehacer: ${adelante} (Ctrl+Y)` : 'Nada que rehacer'}>
+              Rehacer
+            </button>
+            <button onClick={() => set({ datos: false })} className="pressable ml-2 rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar datos (Escape)" title="Cerrar (Escape)">
+              <Icon name="close" />
+            </button>
+          </div>
+        </header>
+        {/* la franja de la barra superior queda tapada por esta ventana: aquí también */}
+        <AvisoCambioExterno />
+        <AvisoLigas />
+        <div className="flex min-h-0 flex-1">
+          <aside className="w-72 shrink-0 border-r border-separator bg-panel">
+            <Arbol nodo={n} onElegir={elegir} />
+          </aside>
+          <main className="min-w-0 flex-1 bg-panel">
+            {!n ? (
+              <div className="grid h-full place-items-center p-8">
+                <div className="max-w-md text-center">
+                  <h3 className="text-headline">Todavía no hay tabla madre</h3>
+                  <p className="mt-2 text-body text-ink-secondary">
+                    La madre es una hoja de un Excel de la carpeta. Sobre ella armas ramas (qué columnas) y sub-ramas (qué filas).
+                  </p>
+                  <button onClick={() => set({ nuevaMadre: true })} disabled={!hayExcel} className={`${BOTON_PRIMARIO} mt-4`}>
+                    Elegir tabla madre…
+                  </button>
+                  {!hayExcel && <p className="mt-2 text-caption text-status-over">La carpeta no tiene archivos .xlsx.</p>}
+                </div>
               </div>
-            </div>
-          ) : n.tipo === 'madre' ? (
-            <ContenidoMadre key={n.id} id={n.id} />
-          ) : n.tipo === 'rama' ? (
-            <ContenidoRama key={n.id} id={n.id} />
-          ) : (
-            <ContenidoSubrama key={n.id} id={n.id} />
-          )}
-        </main>
+            ) : n.tipo === 'madre' ? (
+              <ContenidoMadre key={n.id} id={n.id} />
+            ) : n.tipo === 'rama' ? (
+              <ContenidoRama key={n.id} id={n.id} />
+            ) : (
+              <ContenidoSubrama key={n.id} id={n.id} />
+            )}
+          </main>
+        </div>
       </div>
     </div>
   )
