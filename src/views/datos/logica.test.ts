@@ -62,6 +62,10 @@ describe('estadoLiga', () => {
     // sin vista (el Excel no se pudo leer) no se puede saber: se queda como aprobada
     expect(estadoLiga(aprobada('x'), null, 'm')).toBe('aprobada')
   })
+  it('sin huella del modelo (todavía no se lee) no se sabe si cambió: se queda como aprobada', () => {
+    expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, null)).toBe('aprobada')
+    expect(estadoLiga(aprobada('otra'), vista, null)).toBe('aprobada')
+  })
 })
 
 describe('borrar en cascada y nombres nuevos', () => {

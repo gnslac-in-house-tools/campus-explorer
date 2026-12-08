@@ -167,21 +167,27 @@ export function PanelCarpeta() {
 
   const exportar = async () => {
     if (!partes.modelo) return
-    const bytes = exportarUserText(partes.modelo.spaces)
     const n = fmt(partes.modelo.spaces.length)
-    if (carpeta.escribible) {
-      try {
-        await carpeta.escribir(ARCHIVO_USER_TEXT, bytes)
-        // ya está en la carpeta: se puede elegir como madre
-        set({ clasificados: clasificar((await carpeta.listar()).map((a) => a.nombre)) })
-        setExportado(`Se guardó «${ARCHIVO_USER_TEXT}» en la carpeta (${n} objetos).`)
-        return
-      } catch {
-        /* la carpeta no deja escribir este archivo: se descarga */
+    try {
+      const bytes = exportarUserText(partes.modelo.spaces)
+      let porque = ''
+      if (carpeta.escribible) {
+        try {
+          await carpeta.escribir(ARCHIVO_USER_TEXT, bytes)
+          setExportado(`Se guardó «${ARCHIVO_USER_TEXT}» en la carpeta (${n} objetos).`)
+          // ya está en la carpeta: se puede elegir como madre
+          set({ clasificados: clasificar((await carpeta.listar()).map((a) => a.nombre)) })
+          return
+        } catch (e) {
+          // la carpeta no deja escribir este archivo: se descarga, y se dice por qué
+          porque = ` No se pudo escribir en la carpeta (${mensaje(e)}), así que se descargó.`
+        }
       }
+      descargar(bytes, ARCHIVO_USER_TEXT)
+      setExportado(`Se descargó «${ARCHIVO_USER_TEXT}» (${n} objetos); ponlo en la carpeta si quieres usarlo como madre.${porque}`)
+    } catch (e) {
+      setExportado(`No se pudo exportar el User Text: ${mensaje(e)}`)
     }
-    descargar(bytes, ARCHIVO_USER_TEXT)
-    setExportado(`Se descargó «${ARCHIVO_USER_TEXT}» (${n} objetos); ponlo en la carpeta si quieres usarlo como madre.`)
   }
 
   const usados = new Set(proyecto.madres.map((m) => m.archivo))

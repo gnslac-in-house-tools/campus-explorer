@@ -72,12 +72,13 @@ export const huellaDatos = (v: Vista, huellaModelo: string): string => huella(v.
 
 /**
  * Estado de la liga de una sub-rama. Desactualizada: la huella guardada al aprobar ya no es la de la tabla actual
- * de la sub-rama más el modelo. Sin vista (el Excel no se pudo leer) no se puede comparar.
+ * de la sub-rama más el modelo. Sin vista (el Excel no se pudo leer) o sin huella del modelo (todavía no se lee)
+ * no se puede comparar: no se marca como desactualizada.
  */
-export function estadoLiga(l: Liga | undefined, vistaActual: Vista | null, huellaModelo: string): EstadoLiga {
+export function estadoLiga(l: Liga | undefined, vistaActual: Vista | null, huellaModelo: string | null): EstadoLiga {
   if (!l) return 'sin'
   if (!l.aprobada) return 'pendiente'
-  if (vistaActual && l.aprobada.huellaDatos !== huellaDatos(vistaActual, huellaModelo)) return 'desactualizada'
+  if (vistaActual && huellaModelo !== null && l.aprobada.huellaDatos !== huellaDatos(vistaActual, huellaModelo)) return 'desactualizada'
   return 'aprobada'
 }
 

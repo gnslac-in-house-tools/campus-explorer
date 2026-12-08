@@ -2,10 +2,10 @@
 // archivo de proyecto), filtros, selección y vista.
 import { create } from 'zustand'
 import { DEFAULTS, cloneParams, type Params } from '../engine/params.ts'
-import { ARCHIVO_PLANTAS, dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../io/load.ts'
+import { dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../io/load.ts'
 import { clasificar, type Carpeta, type Clasificados } from '../io/carpeta.ts'
 import { readBases } from '../io/readDrawing.ts'
-import { ARCHIVO_CONTEXTO, type ArchivoContexto } from '../io/contexto.ts'
+import type { ArchivoContexto } from '../io/contexto.ts'
 import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
 import { useProyecto } from './proyecto.ts'
@@ -200,7 +200,8 @@ export const useApp = create<State>((set, get) => {
       const gen = ++generacion
       set({ carga: { estado: 'cargando', mensaje: `Leyendo ${elegidos.modelo}…` }, partes: {}, data: null, huellaModelo: null })
       try {
-        const nombres = new Set((await c.listar()).map((a) => a.nombre))
+        // plantas.json y contexto.json como los clasifica `clasificar` (sin distinguir mayúsculas)
+        const cl = clasificar((await c.listar()).map((a) => a.nombre))
         const modelo = (await leerParte('modelo', elegidos.modelo, await c.leer(elegidos.modelo))).modelo!
         const avisos = [...modelo.avisos]
         // las bases, plantas y contexto son opcionales: si uno falla se avisa y se sigue
@@ -214,18 +215,18 @@ export const useApp = create<State>((set, get) => {
         }
         let plantas: ArchivoPlantas | undefined
         let contexto: ArchivoContexto | undefined
-        if (nombres.has(ARCHIVO_PLANTAS)) {
+        if (cl.plantas) {
           try {
-            plantas = await leerJson<ArchivoPlantas>(c, ARCHIVO_PLANTAS)
+            plantas = await leerJson<ArchivoPlantas>(c, cl.plantas)
           } catch (e) {
-            avisos.push(`${ARCHIVO_PLANTAS}: ${mensaje(e)}`)
+            avisos.push(`${cl.plantas}: ${mensaje(e)}`)
           }
         }
-        if (nombres.has(ARCHIVO_CONTEXTO)) {
+        if (cl.contexto) {
           try {
-            contexto = await leerJson<ArchivoContexto>(c, ARCHIVO_CONTEXTO)
+            contexto = await leerJson<ArchivoContexto>(c, cl.contexto)
           } catch (e) {
-            avisos.push(`${ARCHIVO_CONTEXTO}: ${mensaje(e)}`)
+            avisos.push(`${cl.contexto}: ${mensaje(e)}`)
           }
         }
         if (gen !== generacion) return

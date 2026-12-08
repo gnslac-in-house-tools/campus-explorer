@@ -9,7 +9,7 @@ import type { Tabla } from '../../engine/datos/tabla.ts'
 import { fmt } from '../../engine/format.ts'
 import { Icon } from '../controls.tsx'
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from '../Dialogo.tsx'
-import { IndicadorGuardado } from '../Fuentes.tsx'
+import { AvisoCambioExterno, IndicadorGuardado } from '../Fuentes.tsx'
 import { Arbol } from './Arbol.tsx'
 import { TablaDatos } from './TablaDatos.tsx'
 import { SelectorColumnas } from './SelectorColumnas.tsx'
@@ -286,6 +286,8 @@ export function VentanaDatos() {
           </button>
         </div>
       </header>
+      {/* la franja de la barra superior queda tapada por esta ventana: aquí también */}
+      <AvisoCambioExterno />
       <div className="flex min-h-0 flex-1">
         <aside className="w-72 shrink-0 border-r border-separator bg-panel">
           <Arbol nodo={n} onElegir={elegir} />

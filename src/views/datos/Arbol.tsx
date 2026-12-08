@@ -132,7 +132,7 @@ function useEstados(p: Proyecto, tablas: Record<string, Tabla>, huellaModelo: st
           vista = null
         }
       }
-      porLiga.set(l.id, estadoLiga(l, vista, huellaModelo ?? ''))
+      porLiga.set(l.id, estadoLiga(l, vista, huellaModelo))
     }
     return porLiga
   }, [p, tablas, huellaModelo])
