@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Liga } from './proyecto.ts'
 import type { Vista } from './recetas.ts'
-import { ligarPorPropiedades } from './ligaConteo.ts'
+import { espaciosPorNivel, ligarPorPropiedades } from './ligaConteo.ts'
 import type { EspacioConteo, FuenteConteo } from './ligaConteo.ts'
 
 const COLS = ['Clave', 'Edificio', 'Nivel', 'Num', 'Uso', 'Dirección']
@@ -204,5 +204,15 @@ describe('ligarPorPropiedades', () => {
 
   it('sin fuentes devuelve un resultado vacío', () => {
     expect(ligarPorPropiedades([], ESPACIOS)).toEqual({ niveles: {}, granular: {}, filas: {}, faltantes: [], traslapes: [] })
+  })
+})
+
+describe('espaciosPorNivel', () => {
+  it('agrupa los espacios por la clave de las llaves de la liga (en su orden); sin valor en una llave, fuera', () => {
+    const m = espaciosPorNivel(liga(), [...ESPACIOS, esp('g-x', 'x', '', 'N1')])
+    expect([...m.keys()]).toEqual(['6|N1', '6|N2', '9|N1'])
+    expect(m.get('6|N1')!.map((e) => e.guid)).toEqual(['g-6-101', 'g-6-102'])
+    const inv = liga({ llaves: [...liga().llaves].reverse() })
+    expect([...espaciosPorNivel(inv, ESPACIOS).keys()]).toContain('N1|6')
   })
 })

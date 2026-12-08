@@ -99,12 +99,12 @@ export function fuentesDeConteo(p: Proyecto, tablas: Record<string, Tabla>): Fue
     } catch {
       // sin vista: las filas cuentan igual (están en el resultado aprobado), con su grupo y sin roles
     }
-    return fuente(p, liga, vista)
+    return fuenteDeLiga(p, liga, vista)
   })
 }
 
 /** La fuente de una liga con la vista dada: nombre de su sub-rama y columna llave de fila de su madre. */
-function fuente(p: Proyecto, liga: Liga, vista: Vista): FuenteConteo {
+export function fuenteDeLiga(p: Proyecto, liga: Liga, vista: Vista): FuenteConteo {
   const sub = p.subramas.find((s) => s.id === liga.subrama)
   const rama = sub && p.ramas.find((r) => r.id === sub.rama)
   const madre = rama && p.madres.find((m) => m.id === rama.madre)
@@ -123,18 +123,18 @@ export function fuentesDeCapa(p: Proyecto, tablas: Record<string, Tabla>, liga: 
   let puesta = false
   for (const l of p.ligas) {
     if (l.id === liga.id) {
-      fuentes.push(fuente(p, liga, vista))
+      fuentes.push(fuenteDeLiga(p, liga, vista))
       puesta = true
       continue
     }
     if (l.capa !== liga.capa || l.tipo !== 'propiedades' || !l.aprobada || !esResultadoConteo(l.aprobada.resultado)) continue
     try {
-      fuentes.push(fuente(p, l, vistaDe(p, tablas, { subrama: l.subrama })))
+      fuentes.push(fuenteDeLiga(p, l, vistaDe(p, tablas, { subrama: l.subrama })))
     } catch {
       omitidas.push(p.subramas.find((s) => s.id === l.subrama)?.nombre ?? l.subrama)
     }
   }
-  if (!puesta) fuentes.push(fuente(p, liga, vista))
+  if (!puesta) fuentes.push(fuenteDeLiga(p, liga, vista))
   return { fuentes, omitidas }
 }
 

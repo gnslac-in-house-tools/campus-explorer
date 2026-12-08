@@ -42,6 +42,10 @@ describe('ligaBorrador', () => {
     expect(l.llaves[0].normalizacion).toEqual({ '3': 'N3' })
     expect(limpiarNormalizacion({ a: ' b ', c: '' })).toEqual({ a: 'b' })
   })
+  it('una liga por ID nunca lleva asignaciones a varios espacios (aunque la previa sí)', () => {
+    const l = ligaBorrador({ id: 'x', multiEspacio: { F1: ['g1'] } } as never, { subrama: 's', capa: 'espacios', roles: { id: 'ID' }, normalizacion: {}, decisiones: [] })
+    expect(l.multiEspacio).toEqual({})
+  })
   it('conserva el id de la liga que se revisa', () => {
     const previa = ligaBorrador(null, { subrama: 's', capa: 'espacios', roles: { id: 'ID' }, normalizacion: {}, decisiones: [] })
     expect(ligaBorrador(previa, { subrama: 's', capa: 'espacios', roles: { id: 'ID' }, normalizacion: {}, decisiones: [] }).id).toBe(previa.id)
@@ -176,7 +180,7 @@ describe('liga de conteo (por propiedades)', () => {
       id: 'l9', tipo: 'propiedades', capa: 'empleados', decisiones: [], aprobada: null,
       llaves: [{ columna: 'edificio', propiedad: 'Edificio', normalizacion: { 'Edificio T': 'T' } }],
       llaveGranular: { columna: 'Num', propiedad: 'ID', normalizacion: {} },
-      roles: { tipoUso: 'Tipo de uso' }, valorFlotante: 'Flotante', multiEspacio: { F1: ['g1', 'g2'] },
+      roles: { tipoUso: 'Tipo de uso' }, valorFlotante: 'Flotante', multiEspacio: { F1: ['g1', 'g2'], F2: [] },
     })
     const sinRol = ligaConteoBorrador(null, { subrama: 's', capa: 'empleados', llaves: [], granular: { columna: '', propiedad: 'ID', normalizacion: {} }, roles: {}, valorFlotante: 'Flotante', multiEspacio: {} })
     expect(sinRol).toMatchObject({ valorFlotante: null, llaveGranular: null })
@@ -195,6 +199,19 @@ describe('liga de conteo (por propiedades)', () => {
   const fuente: FuenteConteo = { subrama: 's1', nombre: 'Uno', vista, liga: borrador }
   const r = ligarPorPropiedades([fuente], espacios)
 
+  it('una fila asignada a mano a ningún espacio queda sin espacio (no vuelve a su granular)', () => {
+    const b = ligaConteoBorrador({ id: 'l1' }, {
+      subrama: 's1', capa: 'empleados', llaves: llavesPropuestas(vista, espacios),
+      granular: { columna: 'Num', propiedad: 'ID', normalizacion: {} },
+      roles: { tipoUso: 'Tipo de uso' }, valorFlotante: 'Flotante', multiEspacio: { F1: [] },
+    })
+    const res = ligarPorPropiedades([{ ...fuente, liga: b }], espacios)
+    expect(res.filas.F1.espacios).toEqual([])
+    expect(resumenConteo(res).conGranular).toBe(0)
+  })
+  it('asignarRol en conteo: una columna tiene un solo rol', () => {
+    expect(asignarRol({ tipoUso: 'A', vicerrectoria: 'B' }, 'A', 'vicerrectoria')).toEqual({ vicerrectoria: 'A' })
+  })
   it('resumenConteo: ligadas + cada motivo = total de filas; flotantes y con granular', () => {
     // F1, F2 → T|N1 (F2 flotante, F1 granular); F3 sin nivel; F4 → Q|N1 no existe; F5 → N2 existe pero no en T
     expect(resumenConteo(r)).toEqual({ filas: 5, ligadas: 2, flotantes: 1, conGranular: 1, sinValor: 1, sinNormalizar: 0, nivelSinGeometria: 2 })

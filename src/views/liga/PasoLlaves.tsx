@@ -10,7 +10,7 @@ import { valoresDistintos, type Vista } from '../../engine/datos/recetas.ts'
 import { fmt } from '../../engine/format.ts'
 import { BOTON_SECUNDARIO } from '../Dialogo.tsx'
 import { Icon, Segmented } from '../controls.tsx'
-import { ROLES, ROLES_CONTEO, coincidencias as contarCoincidencias, porEdificioYNivel, proponerLlave, type Roles } from './logica.ts'
+import { ROLES, ROLES_CONTEO, asignarRol, coincidencias as contarCoincidencias, porEdificioYNivel, proponerLlave, type Roles } from './logica.ts'
 import { CAMPO, TablaNormalizacion } from './TablaNormalizacion.tsx'
 
 function Bloque({ titulo, children, detalle }: { titulo: string; detalle?: string; children: React.ReactNode }) {
@@ -319,11 +319,12 @@ export function PasoLlavesConteo({
                 columnas={columnas}
                 etiqueta={`Columna de ${ETIQUETA_ROL_CONTEO[rol]}`}
                 onCambiar={(c) => {
-                  const r: Roles = { ...roles }
-                  if (c) r[rol as Rol] = c
-                  else delete r[rol as Rol]
+                  // una columna tiene un solo rol (como en la liga por ID): dársela a este rol se la quita al otro
+                  let r: Roles = { ...roles }
+                  if (c) r = asignarRol(roles, c, rol)
+                  else delete r[rol]
                   onRoles(r)
-                  if (rol === 'tipoUso') onValorFlotante(null)
+                  if (r.tipoUso !== roles.tipoUso) onValorFlotante(null)
                 }}
               />
             </div>

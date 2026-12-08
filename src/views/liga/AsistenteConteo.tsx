@@ -9,7 +9,7 @@ import { usePrepared } from '../../state/derived.ts'
 import { nuevoId, type Llave } from '../../engine/datos/proyecto.ts'
 import { ligarPorPropiedades, type ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
 import { espaciosDeConteo, propiedadesModelo } from '../../engine/datos/capas.ts'
-import { fuentesDeCapa } from '../../engine/datos/personas.ts'
+import { fuenteDeLiga, fuentesDeCapa } from '../../engine/datos/personas.ts'
 import { valoresDistintos } from '../../engine/datos/recetas.ts'
 import { fmt } from '../../engine/format.ts'
 import {
@@ -19,6 +19,7 @@ import {
 import { PasoLlavesConteo } from './PasoLlaves.tsx'
 import { PasoVistaPreviaConteo } from './PasoVistaPrevia.tsx'
 import { PasoMultiEspacio } from './PasoMultiEspacio.tsx'
+import { Confirmar } from '../Dialogo.tsx'
 import { AvisoSinModelo, Marco, QuienAprueba, Reemplaza, guardarAutor, mensaje, useAutor, verEspacio, type Base } from './Marco.tsx'
 
 const PASOS = ['Llaves', 'Vista previa', 'Varios espacios', 'Aprobar'] as const
@@ -34,11 +35,12 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
   const pr = usePrepared()
 
   const sub = p.subramas.find((x) => x.id === subrama)
-  // una liga por ID que se cambia a conteo conserva su id (se reemplaza al aprobar), no sus llaves ni roles
+  // la liga que se revisa, si es por propiedades; una por ID que se cambia a conteo es otra capa: se crea una liga nueva
+  // y la de ID se queda como está
   const previa = revisada?.tipo === 'propiedades' ? revisada : null
   const capas = p.capas.filter((c) => c.clase === 'conteo')
   const [idNueva] = useState(() => nuevoId('liga'))
-  const ident = useMemo(() => revisada ?? { id: idNueva }, [revisada, idNueva])
+  const ident = useMemo(() => previa ?? { id: idNueva }, [previa, idNueva])
 
   const espacios = useMemo(() => (pr && data ? espaciosDeConteo(pr.spaces, data.spaces) : null), [pr, data])
   const propiedades = useMemo(() => (espacios ? propiedadesModelo(espacios) : []), [espacios])
@@ -85,18 +87,21 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
     [ident, subrama, capa, llaves, granular, roles, valorFlotante, multiEspacio],
   )
 
-  // vista previa: esta sub-rama sola y la capa completa (las demás ligas aprobadas + esta)
+  // vista previa: esta sub-rama sola (pasos 2 a 4) y la capa completa, las demás ligas aprobadas + esta (solo en la vista
+  // previa y en el resumen de aprobar: en el paso 3 cada casilla recalcula solo esta sub-rama)
   const enVistaPrevia = paso >= 2
-  const previo = useMemo((): { capa: ResultadoConteo; sola: ResultadoConteo; fuentes: number; omitidas: string[] } | { error: string } | null => {
+  const conCapa = paso === 2 || paso === 4
+  const previo = useMemo((): { capa: ResultadoConteo | null; sola: ResultadoConteo; fuentes: number; omitidas: string[] } | { error: string } | null => {
     if (!enVistaPrevia || !vista || !espacios) return null
     try {
+      const sola = ligarPorPropiedades([fuenteDeLiga(p, borrador, vista)], espacios)
+      if (!conCapa) return { capa: null, sola, fuentes: 0, omitidas: [] }
       const { fuentes, omitidas } = fuentesDeCapa(p, tablas, borrador, vista)
-      const propia = fuentes.find((f) => f.liga.id === borrador.id)!
-      return { capa: ligarPorPropiedades(fuentes, espacios), sola: ligarPorPropiedades([propia], espacios), fuentes: fuentes.length, omitidas }
+      return { capa: ligarPorPropiedades(fuentes, espacios), sola, fuentes: fuentes.length, omitidas }
     } catch (e) {
       return { error: mensaje(e) }
     }
-  }, [enVistaPrevia, vista, espacios, p, tablas, borrador])
+  }, [enVistaPrevia, conCapa, vista, espacios, p, tablas, borrador])
   const ok = previo && !('error' in previo) ? previo : null
 
   // el 3D y la planta pintan los niveles con filas de esta sub-rama
@@ -107,18 +112,24 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
   const tocado = JSON.stringify({ capa, llaves, granular, roles, valorFlotante, multiEspacio }) !== JSON.stringify(inicial)
   const nombreCapa = p.capas.find((c) => c.id === capa)?.nombre ?? capa
   const nombres = useMemo(() => new Map(p.subramas.map((s) => [s.id, s.nombre])), [p.subramas])
-  const resumenCapa = useMemo(() => (ok && paso === 4 ? resumenConteo(ok.capa) : null), [ok, paso])
+  const resumenCapa = useMemo(() => (ok?.capa && paso === 4 ? resumenConteo(ok.capa) : null), [ok, paso])
   const resumenSola = useMemo(() => (ok && paso === 4 ? resumenConteo(ok.sola) : null), [ok, paso])
 
   const puedeSeguir = paso === 1 ? !!vista && !!espacios && !!capa && borrador.llaves.length > 0 : !!ok
   const motivoNoAprobar = !huellaModelo ? 'Falta leer el modelo' : !autor.autor.trim() ? 'Escribe tu nombre' : null
   const puedeAprobar = !!vista && !!espacios && !!huellaModelo && !!ok && autor.autor.trim() !== '' && !!sub
 
-  const aprobar = () => {
+  // sub-ramas aprobadas de la capa cuya tabla no se puede leer: al aprobar, sus personas salen del tablero
+  const [omitidasPorConfirmar, setOmitidasPorConfirmar] = useState<string[] | null>(null)
+  const aprobar = (confirmado = false) => {
     if (!puedeAprobar || !vista || !espacios || !huellaModelo || !sub) return
+    const { fuentes, omitidas } = fuentesDeCapa(p, tablas, borrador, vista)
+    if (omitidas.length && !confirmado) {
+      setOmitidasPorConfirmar(omitidas)
+      return
+    }
     const nombre = autor.autor.trim()
     guardarAutor(nombre)
-    const { fuentes } = fuentesDeCapa(p, tablas, borrador, vista)
     const l = ligaConteoAprobada(borrador, fuentes, vista, espacios, huellaModelo, nombre, new Date().toISOString())
     cambiar((x) => aprobarEnProyecto(x, l), `Aprobar liga «${sub.nombre}» → ${nombreCapa}`)
     set({ asistente: null, resaltado: null })
@@ -134,8 +145,26 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
       tocado={tocado}
       puedeSeguir={puedeSeguir}
       textoSiguiente={paso === 3 && !nManual ? 'Omitir' : 'Siguiente'}
-      aprobar={{ onClick: aprobar, disabled: !puedeAprobar, title: motivoNoAprobar ?? undefined, texto: 'Aprobar' }}
+      aprobar={{ onClick: () => aprobar(), disabled: !puedeAprobar, title: motivoNoAprobar ?? undefined, texto: 'Aprobar' }}
+      dialogo={!!omitidasPorConfirmar}
     >
+      {omitidasPorConfirmar && (
+        <Confirmar
+          titulo="¿Aprobar sin todas las sub-ramas?"
+          texto={
+            <p>
+              No se pudo leer la tabla de {omitidasPorConfirmar.map((n) => `«${n}»`).join(', ')}. Al aprobar, la capa se vuelve a contar sin sus filas: esas
+              personas salen del tablero hasta que se revise esa sub-rama. Se puede deshacer con Ctrl+Z.
+            </p>
+          }
+          confirmar="Aprobar de todos modos"
+          onSi={() => {
+            setOmitidasPorConfirmar(null)
+            aprobar(true)
+          }}
+          onNo={() => setOmitidasPorConfirmar(null)}
+        />
+      )}
       {!sub ? (
         <p className="text-body text-status-over">La sub-rama ya no existe en el proyecto.</p>
       ) : error ? (
@@ -163,7 +192,7 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
       ) : previo && 'error' in previo ? (
         <p className="text-body text-status-over">{previo.error}</p>
       ) : !ok ? null : paso === 2 ? (
-        <PasoVistaPreviaConteo
+        !ok.capa ? null : <PasoVistaPreviaConteo
           capa={ok.capa}
           sola={ok.sola}
           nombreCapa={nombreCapa}
@@ -222,8 +251,8 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
               No entran al total: {ok.omitidas.map((n) => `«${n}»`).join(', ')} (no se pudo leer su tabla).
             </p>
           )}
-          <Reemplaza revisada={revisada} />
-          <QuienAprueba a={autor} onEnter={aprobar} />
+          <Reemplaza revisada={previa} />
+          <QuienAprueba a={autor} onEnter={() => aprobar()} />
           <AvisoSinModelo huellaModelo={huellaModelo} />
         </div>
       )}

@@ -92,6 +92,7 @@ export function Marco({
   puedeSeguir,
   textoSiguiente = 'Siguiente',
   aprobar,
+  dialogo = false,
   children,
 }: {
   titulo: string
@@ -103,6 +104,8 @@ export function Marco({
   puedeSeguir: boolean
   textoSiguiente?: string
   aprobar: { onClick: () => void; disabled: boolean; title?: string; texto: string }
+  /** Hay un diálogo propio del paso abierto: Escape es de él. */
+  dialogo?: boolean
   children: ReactNode
 }) {
   const set = useApp((s) => s.set)
@@ -110,7 +113,7 @@ export function Marco({
   const [descartando, setDescartando] = useState(false)
   const cancelar = () => (tocado ? setDescartando(true) : cerrar())
   // con la confirmación abierta, Escape es de ella
-  useEscape(cancelar, !descartando)
+  useEscape(cancelar, !descartando && !dialogo)
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

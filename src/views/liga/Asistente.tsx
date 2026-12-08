@@ -65,12 +65,13 @@ function AsistenteId({ subrama, revisada, vista, error, onTipo }: Base) {
   const set = useApp((s) => s.set)
 
   const sub = p.subramas.find((x) => x.id === subrama)
-  // una liga de conteo que se cambia a ID conserva su id (se reemplaza al aprobar), no sus llaves ni roles
+  // la liga que se revisa, si es por ID; una de conteo que se cambia a ID es otra capa: se crea una liga nueva y la de
+  // conteo se queda como está
   const previa = revisada?.tipo === 'id' ? revisada : null
-  const ligaId = revisada?.id ?? null
+  const ligaId = previa?.id ?? null
   const capas = p.capas.filter((c) => c.clase === 'caracteristicas')
   const [idNueva] = useState(() => nuevoId('liga'))
-  const ident = useMemo(() => revisada ?? { id: idNueva }, [revisada, idNueva])
+  const ident = useMemo(() => previa ?? { id: idNueva }, [previa, idNueva])
 
   // los espacios con las demás capas aprobadas (lo «anterior» de esta liga), sin la que se revisa
   const espacios = useMemo(
@@ -258,7 +259,7 @@ function AsistenteId({ subrama, revisada, vista, error, onTipo }: Base) {
               {conflictos.length > 0 && (faltan ? ` · faltan ${fmt(faltan)}` : ' · decididos')}
             </dd>
           </dl>
-          <Reemplaza revisada={revisada} />
+          <Reemplaza revisada={previa} />
           <QuienAprueba a={autor} onEnter={aprobar} />
           <AvisoSinModelo huellaModelo={huellaModelo} />
         </div>

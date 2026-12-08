@@ -53,20 +53,33 @@ interface IndiceModelo {
 
 const SEP = '|'
 
-function indexar(liga: Liga, espacios: EspacioConteo[]): IndiceModelo {
-  const valores = new Map<string, Set<string>>()
-  for (const l of liga.llaves) valores.set(l.propiedad, new Set())
+/**
+ * Los espacios de cada nivel según las llaves de la liga: clave = valores de sus propiedades en el orden de las llaves,
+ * unidos con '|' (la misma clave que `ResultadoConteo.niveles`). Un espacio sin valor en alguna llave no entra.
+ */
+export function espaciosPorNivel(liga: Pick<Liga, 'llaves'>, espacios: EspacioConteo[]): Map<string, EspacioConteo[]> {
   const porClave = new Map<string, EspacioConteo[]>()
   for (const e of espacios) {
     const vs = liga.llaves.map((l) => e.props[l.propiedad] ?? '')
-    liga.llaves.forEach((l, i) => { if (vs[i] !== '') valores.get(l.propiedad)?.add(vs[i]) })
     if (vs.some((v) => v === '')) continue
     const clave = vs.join(SEP)
     const g = porClave.get(clave)
     if (g) g.push(e)
     else porClave.set(clave, [e])
   }
-  return { valores, porClave }
+  return porClave
+}
+
+function indexar(liga: Liga, espacios: EspacioConteo[]): IndiceModelo {
+  const valores = new Map<string, Set<string>>()
+  for (const l of liga.llaves) valores.set(l.propiedad, new Set())
+  for (const e of espacios) {
+    for (const l of liga.llaves) {
+      const v = e.props[l.propiedad] ?? ''
+      if (v !== '') valores.get(l.propiedad)?.add(v)
+    }
+  }
+  return { valores, porClave: espaciosPorNivel(liga, espacios) }
 }
 
 type Resolucion =

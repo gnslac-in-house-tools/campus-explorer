@@ -66,7 +66,7 @@ export function limpiarNormalizacion(n: Record<string, string>): Record<string, 
  * La liga por ID que arma el asistente (sin aprobar). La columna con rol `id` es la llave. `previa`: la liga que se
  * revisa (o solo el id ya elegido para una nueva, para que no cambie entre cálculos); null = id nuevo.
  */
-export function ligaBorrador(previa: (Pick<Liga, 'id'> & Partial<Pick<Liga, 'multiEspacio'>>) | null, b: Borrador): Liga {
+export function ligaBorrador(previa: Pick<Liga, 'id'> | null, b: Borrador): Liga {
   return {
     id: previa?.id ?? nuevoId('liga'),
     subrama: b.subrama,
@@ -77,7 +77,8 @@ export function ligaBorrador(previa: (Pick<Liga, 'id'> & Partial<Pick<Liga, 'mul
     roles: b.roles,
     valorFlotante: null,
     decisiones: b.decisiones,
-    multiEspacio: previa?.multiEspacio ?? {},
+    // solo de las ligas de conteo: una liga de conteo que se cambia a ID no lo arrastra
+    multiEspacio: {},
     aprobada: null,
   }
 }
@@ -215,14 +216,15 @@ const limpiarLlave = (l: Llave): Llave => ({ columna: l.columna, propiedad: l.pr
 
 /**
  * La liga por propiedades que arma el asistente (sin aprobar): solo las llaves con columna y propiedad, sin pares de
- * normalización vacíos, sin roles vacíos ni asignaciones a varios espacios vacías. El valor flotante solo vale con rol
- * de tipo de uso. `previa`: la liga que se revisa (o el id ya elegido para una nueva); null = id nuevo.
+ * normalización vacíos ni roles vacíos. Una asignación a mano vacía se conserva: esa fila queda sin espacio. El valor
+ * flotante solo vale con rol de tipo de uso. `previa`: la liga que se revisa (o el id ya elegido para una nueva); null = id nuevo.
  */
 export function ligaConteoBorrador(previa: Pick<Liga, 'id'> | null, b: BorradorConteo): Liga {
   const roles: Roles = {}
   for (const [k, c] of Object.entries(b.roles) as [Rol, string | undefined][]) if (c) roles[k] = c
+  // una lista vacía es «a mano, en ningún espacio»: se guarda (el motor no le busca espacio granular)
   const multiEspacio: Record<string, string[]> = {}
-  for (const [k, gs] of Object.entries(b.multiEspacio)) if (gs.length) multiEspacio[k] = [...gs]
+  for (const [k, gs] of Object.entries(b.multiEspacio)) multiEspacio[k] = [...gs]
   return {
     id: previa?.id ?? nuevoId('liga'),
     subrama: b.subrama,

@@ -314,10 +314,14 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                             acciones={
                               <>
                                 <button
-                                  onClick={() => set({ asistente: { subrama: s.id, liga: ligasDe(s.id)[0]?.id ?? null } })}
+                                  onClick={() => set({ asistente: { subrama: s.id, liga: null } })}
                                   disabled={!hayModelo}
                                   className={ACCION}
-                                  title={hayModelo ? 'Ligar las filas de esta sub-rama a los espacios del modelo (por ID o por varias propiedades)' : 'Primero se tiene que leer el modelo'}
+                                  title={
+                                    hayModelo
+                                      ? 'Una liga nueva de esta sub-rama a los espacios del modelo (por ID o por varias propiedades). Las que ya tiene se abren con «Revisar».'
+                                      : 'Primero se tiene que leer el modelo'
+                                  }
                                 >
                                   Ligar…
                                 </button>

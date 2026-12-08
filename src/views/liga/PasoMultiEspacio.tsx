@@ -1,8 +1,8 @@
 // Paso 3 (opcional) de la liga de conteo: asignar una fila a varios espacios de su nivel. Se busca la fila por su llave o
 // por cualquier valor y se eligen los espacios; queda en `liga.multiEspacio` (y reemplaza a la llave granular de esa
-// fila). Una fila flotante solo suma a su nivel: no se le asignan espacios.
+// fila; sin ningún espacio marcado, la fila queda sin espacio). Una fila flotante solo suma a su nivel: no se le asignan espacios.
 import { useMemo, useState } from 'react'
-import type { EspacioConteo, ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
+import { espaciosPorNivel, type EspacioConteo, type ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
 import type { Liga } from '../../engine/datos/proyecto.ts'
 import type { Vista } from '../../engine/datos/recetas.ts'
 import { fmt } from '../../engine/format.ts'
@@ -43,18 +43,10 @@ export function PasoMultiEspacio({
 
   // espacios por clave de nivel, con las llaves de esta liga (la misma clave que usa su resultado)
   const porNivel = useMemo(() => {
-    const m = new Map<string, EspacioConteo[]>()
-    for (const e of espacios) {
-      const vs = liga.llaves.map((l) => e.props[l.propiedad] ?? '')
-      if (vs.some((v) => v === '')) continue
-      const k = vs.join(SEP)
-      const l = m.get(k)
-      if (l) l.push(e)
-      else m.set(k, [e])
-    }
+    const m = espaciosPorNivel(liga, espacios)
     for (const l of m.values()) l.sort((a, b) => a.id.localeCompare(b.id, 'es', { numeric: true }))
     return m
-  }, [espacios, liga.llaves])
+  }, [espacios, liga])
   const porGuid = useMemo(() => new Map(espacios.map((e) => [e.guid, e])), [espacios])
 
   const fila = elegida ? resultado.filas[elegida] : undefined
@@ -126,7 +118,7 @@ export function PasoMultiEspacio({
                 ))}
               </ul>
               <p className="text-caption text-ink-secondary">
-                {manual ? `Asignada a mano a ${fmt(manual.length)} ${manual.length === 1 ? 'espacio' : 'espacios'}.` : fila.espacios.length ? 'Marcado: lo que dio la llave granular.' : 'Sin espacio por ahora.'}
+                {manual ? (manual.length ? `Asignada a mano a ${fmt(manual.length)} ${manual.length === 1 ? 'espacio' : 'espacios'}.` : 'Asignada a mano a ningún espacio: solo suma a su nivel. «Quitar» la regresa a la llave granular.') : fila.espacios.length ? 'Marcado: lo que dio la llave granular.' : 'Sin espacio por ahora.'}
               </p>
             </>
           )}

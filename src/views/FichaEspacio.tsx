@@ -89,12 +89,13 @@ function Caracteristicas({ guid }: { guid: string }) {
 export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React.PointerEvent) => void }) {
   const set = useApp((x) => x.set)
   const pv = s.validacion === 'Por validar'
-  const { pr } = useVista()
+  const { pr, grupos } = useVista()
   // el nivel del espacio (capa «Empleados»): casi todas las personas se conocen solo por nivel, no por espacio
   const nivel = useMemo(() => {
     const delNivel = pr.spaces.filter((x) => x.nivelClave === s.nivelClave)
-    return resumenNiveles(delNivel, pr.people).get(s.nivelClave) ?? null
-  }, [pr, s.nivelClave])
+    // con el filtro de grupo, como la banda, la etiqueta del 3D y el panel
+    return resumenNiveles(delNivel, pr.people, grupos).get(s.nivelClave) ?? null
+  }, [pr, s.nivelClave, grupos])
   const porGrupo = useMemo(() => {
     const m = new Map<string, number>()
     for (const p of s.gente) m.set(p.grupo || SIN_GRUPO, (m.get(p.grupo || SIN_GRUPO) ?? 0) + 1)
