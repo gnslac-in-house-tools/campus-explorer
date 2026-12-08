@@ -37,11 +37,11 @@ function carpetaDeHandle(dir: FileSystemDirectoryHandle, escribible: boolean): C
     async fecha(nombre) {
       return (await archivo(nombre))?.lastModified ?? null
     },
-    async escribir(nombre, texto) {
+    async escribir(nombre, datos) {
       if (!escribible) throw new Error(SOLO_LECTURA)
       const w = await (await dir.getFileHandle(nombre, { create: true })).createWritable()
       try {
-        await w.write(texto)
+        await w.write(datos)
       } finally {
         await w.close()
       }

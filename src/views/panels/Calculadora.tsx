@@ -1,5 +1,6 @@
 // Calculadora: todas las reglas que mueven los KPIs, editables, con cada fórmula escrita y sustituida con los valores
-// de la vista. Los cambios se guardan en este navegador; «Restablecer» vuelve a las decisiones registradas.
+// de la vista. Los cambios se guardan en el archivo de proyecto de la carpeta (y se deshacen con Ctrl+Z);
+// «Restablecer» vuelve a los valores por defecto.
 import { useMemo, useState, type ReactNode } from 'react'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
@@ -9,7 +10,7 @@ import type { ReglaPuesto } from '../../engine/types.ts'
 import { fmt } from '../../engine/format.ts'
 import { catVar } from '../colors.ts'
 import { Chip, Icon } from '../controls.tsx'
-import { hayAlmacen } from '../../state/guardado.ts'
+import { useProyecto } from '../../state/proyecto.ts'
 
 
 const REGLAS: { v: ReglaPuesto; l: string }[] = [
@@ -31,6 +32,7 @@ export function Calculadora() {
   const abierta = useApp((s) => s.calculadora)
   const set = useApp((s) => s.set)
   const reset = useApp((s) => s.resetParams)
+  const escribible = useProyecto((s) => s.carpeta?.escribible ?? false)
   if (!abierta) return null
   return (
     <aside
@@ -42,11 +44,13 @@ export function Calculadora() {
           <h2 className="text-headline">Calculadora</h2>
           <p className="text-caption text-ink-secondary">
             Cada KPI con su fórmula y los valores de la vista. Cambia un parámetro y todo se recalcula.
-            {hayAlmacen ? ' Tus cambios se guardan en este navegador.' : ' En este navegador los cambios no se guardan al recargar.'}
+            {escribible
+              ? ' Tus cambios se guardan en el archivo de proyecto de la carpeta; Ctrl+Z los deshace.'
+              : ' La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan.'}
           </p>
         </div>
         <div className="flex items-center gap-1">
-          <button onClick={reset} className="pressable flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-label font-medium hover:bg-hover" title="Volver a las decisiones registradas">
+          <button onClick={reset} className="pressable flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-label font-medium hover:bg-hover" title="Volver a los valores por defecto">
             <Icon name="reset" size={14} /> Restablecer
           </button>
           <button onClick={() => set({ calculadora: false })} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar calculadora">

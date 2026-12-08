@@ -1,8 +1,7 @@
 // Guardado entre recargas, en el navegador de cada quien: la vista (pestaña, modo, color, filtros, planta…) en
-// localStorage y los archivos que se cargan a mano (.3dm, .dwg/.dxf, .xlsx) en IndexedDB, para releerlos al abrir.
-// Los parámetros de la calculadora ya se guardan en store.ts. Donde no hay almacenamiento (iframe aislado,
-// modo privado) todo esto no hace nada y `hayAlmacen` es false.
-import type { Fuente } from '../io/load.ts'
+// localStorage y el handle de la carpeta de datos en IndexedDB, para ofrecer «Reabrir». Los datos y los
+// parámetros de la calculadora viven en la carpeta (archivo de proyecto), no aquí. Donde no hay almacenamiento
+// (iframe aislado, modo privado) todo esto no hace nada y `hayAlmacen` es false.
 
 /** ¿El navegador deja guardar? En un iframe aislado o en modo privado, no. */
 export const hayAlmacen: boolean = (() => {
@@ -41,13 +40,9 @@ export function guardarVista(v: object) {
   }, 300)
 }
 
-// ── archivos cargados a mano ──────────────────────────────────────────────────────────────────────────────────
-export interface ArchivoGuardado {
-  nombre: string
-  bytes: ArrayBuffer
-}
-
+// ── IndexedDB ─────────────────────────────────────────────────────────────────────────────────────────────────
 const DB = 'campus'
+// `archivos` es del flujo viejo (archivos sueltos); ya no se usa, pero se sigue creando para no cambiar la versión.
 const STORE = 'archivos'
 // Versión 2: se agrega el almacén `carpeta` (el handle de la carpeta de datos). `archivos` se conserva tal cual.
 const STORE_CARPETA = 'carpeta'
@@ -82,30 +77,6 @@ async function tx<T>(
   } finally {
     db.close()
   }
-}
-
-export async function guardarArchivo(f: Fuente, a: ArchivoGuardado): Promise<void> {
-  if (!hayAlmacen) return
-  await tx('readwrite', (s) => s.put(a, f)).catch(() => undefined)
-}
-
-export async function archivosGuardados(): Promise<Partial<Record<Fuente, ArchivoGuardado>>> {
-  if (!hayAlmacen) return {}
-  const out: Partial<Record<Fuente, ArchivoGuardado>> = {}
-  try {
-    for (const f of ['modelo', 'bases', 'colaboradores'] as const) {
-      const a = await tx<ArchivoGuardado>('readonly', (s) => s.get(f))
-      if (a?.bytes) out[f] = a
-    }
-  } catch {
-    /* sin IndexedDB: como si no hubiera nada */
-  }
-  return out
-}
-
-export async function borrarArchivos(): Promise<void> {
-  if (!hayAlmacen) return
-  await tx('readwrite', (s) => s.clear()).catch(() => undefined)
 }
 
 // ── carpeta de datos (File System Access) ────────────────────────────────────────────────────────────────────

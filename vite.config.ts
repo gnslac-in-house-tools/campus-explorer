@@ -8,7 +8,8 @@ import type { Plugin } from 'vite'
 const aqui = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 // Solo en desarrollo y solo si CAMPUS_CARPETA apunta a un directorio: lo sirve en /_carpeta/ para probar la
-// carpeta de datos sin el diálogo nativo del navegador. Solo primer nivel; solo se escriben .json.
+// carpeta de datos sin el diálogo nativo del navegador. Solo primer nivel; solo se escriben .json (y el .xlsx de
+// «Exportar User Text»).
 function campusCarpetaDev(): Plugin {
   return {
     name: 'campus-carpeta-dev',
@@ -45,7 +46,8 @@ function campusCarpetaDev(): Plugin {
               return res.end(await fs.readFile(ruta))
             }
             if (metodo === 'PUT') {
-              if (!nombre.toLowerCase().endsWith('.json')) return fin(403, 'Solo se escriben archivos .json')
+              // el archivo de proyecto (y sus copias) y el Excel de «Exportar User Text»
+              if (!nombre.toLowerCase().endsWith('.json') && nombre !== 'espacios-desde-3dm.xlsx') return fin(403, 'Solo se escriben archivos .json')
               const partes: Buffer[] = []
               for await (const p of req) partes.push(p as Buffer)
               await fs.writeFile(ruta, Buffer.concat(partes))

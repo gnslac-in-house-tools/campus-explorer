@@ -15,8 +15,8 @@ export interface Carpeta {
   leer(nombre: string): Promise<ArrayBuffer>
   /** lastModified del archivo; null si no existe. */
   fecha(nombre: string): Promise<number | null>
-  /** Lanza Error('La carpeta es de solo lectura') si !escribible. */
-  escribir(nombre: string, texto: string): Promise<void>
+  /** Texto (el archivo de proyecto) o bytes (un .xlsx exportado). Lanza Error('La carpeta es de solo lectura') si !escribible. */
+  escribir(nombre: string, datos: string | ArrayBuffer): Promise<void>
 }
 
 export interface Clasificados {

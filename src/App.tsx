@@ -1,4 +1,5 @@
-// Distribución (la de gfit): barra superior, franja de KPIs, visor a la izquierda y panel a la derecha.
+// Distribución (la de gfit): barra superior, franja de KPIs, visor a la izquierda y panel a la derecha. Sin carpeta
+// abierta, la bienvenida; la ventana de datos se abre encima de todo.
 import { useEffect } from 'react'
 import { useApp, type Tab } from './state/store.ts'
 import { useProyecto } from './state/proyecto.ts'
@@ -13,21 +14,38 @@ import { ModeloPanel } from './views/panels/ModeloPanel.tsx'
 import { FichaFlotante } from './views/FichaEspacio.tsx'
 import { VicerrectoriasPanel } from './views/panels/VicerrectoriasPanel.tsx'
 import { Calculadora } from './views/panels/Calculadora.tsx'
-import { Fuentes, SoltarArchivos } from './views/Fuentes.tsx'
+import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
+import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
+import { VentanaDatos } from './views/datos/VentanaDatos.tsx'
+import { NuevaMadre } from './views/datos/NuevaMadre.tsx'
 import { BarButton, Icon, Segmented } from './views/controls.tsx'
 import { useTema } from './views/theme.ts'
 
+let devAbierta = false
+
+/** Campos donde Ctrl+Z es del texto, no del proyecto (las casillas no cuentan). */
+const CAMPO_TEXTO = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]'
+
 export function App() {
   const vista = useComputeVista()
-  const cargas = useApp((s) => s.cargas)
-  const cargarEntrada = useApp((s) => s.cargarEntrada)
+  const carga = useApp((s) => s.carga)
+  const carpeta = useProyecto((s) => s.carpeta)
 
   useEffect(() => {
-    void cargarEntrada()
+    // modo de desarrollo: ?carpeta=dev abre la carpeta de CAMPUS_CARPETA sin la bienvenida (no entra al build).
+    // Una sola vez aunque StrictMode corra el efecto dos veces.
+    if (import.meta.env.DEV && !devAbierta && new URLSearchParams(window.location.search).get('carpeta') === 'dev') {
+      devAbierta = true
+      void import('./io/carpetaDev.ts').then(({ carpetaDev }) => useApp.getState().usarCarpeta(carpetaDev()))
+    }
+  }, [])
+
+  useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const s = useApp.getState()
-      if (s.fuentes) s.set({ fuentes: false })
+      if (s.panelCarpeta) s.set({ panelCarpeta: false })
+      else if (s.datos) s.set({ datos: false })
       else if (s.calculadora) s.set({ calculadora: false })
       else s.set({ seleccion: null })
     }
@@ -42,7 +60,7 @@ export function App() {
       const s = useProyecto.getState()
       if (s.asistenteAbierto) return
       const el = document.activeElement
-      if (el instanceof HTMLElement && (el.matches('input, textarea, select, [contenteditable]') || el.isContentEditable)) return
+      if (el instanceof HTMLElement && (el.matches(CAMPO_TEXTO) || el.isContentEditable)) return
       e.preventDefault()
       if (deshacer) s.deshacer()
       else s.rehacer()
@@ -53,20 +71,31 @@ export function App() {
       window.removeEventListener('keydown', esc)
       window.removeEventListener('keydown', historial)
     }
-  }, [cargarEntrada])
+  }, [])
+
+  if (!carpeta) {
+    return (
+      <div className="flex h-full flex-col overflow-y-auto">
+        <Bienvenida />
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col overflow-y-auto lg:overflow-hidden">
       <TopBar />
+      <AvisoCambioExterno />
       {vista ? (
         <VistaContext.Provider value={vista}>
           <Cuerpo />
         </VistaContext.Provider>
       ) : (
-        <Cargando estado={cargas.modelo?.estado} mensaje={cargas.modelo?.mensaje} />
+        <Cargando estado={carga?.estado} mensaje={carga?.mensaje} />
       )}
-      <Fuentes />
-      <SoltarArchivos />
+      <PanelCarpeta />
+      <VentanaDatos />
+      <ElegirModelo />
+      <NuevaMadre />
     </div>
   )
 }
@@ -77,6 +106,8 @@ function TopBar() {
   const calc = useApp((s) => s.calculadora)
   const set = useApp((s) => s.set)
   const data = useApp((s) => s.data)
+  const datos = useApp((s) => s.datos)
+  const carpeta = useProyecto((s) => s.carpeta)
   const tema = useTema((s) => s.tema)
   const alternar = useTema((s) => s.alternar)
   return (
@@ -101,7 +132,7 @@ function TopBar() {
       </nav>
       <div className="ml-auto flex items-center gap-1 sm:ml-0">
         <Segmented
-          label="Datos"
+          label="Espacios verificados"
           size="sm"
           value={soloVer ? 'ver' : 'todos'}
           onChange={(v) => set({ soloVerificados: v === 'ver' })}
@@ -113,9 +144,13 @@ function TopBar() {
         <BarButton label="Calculadora de KPIs" active={calc} onClick={() => set({ calculadora: !calc })} disabled={!data}>
           <Icon name="calc" /> <span className="hidden lg:inline">Calculadora</span>
         </BarButton>
-        <BarButton label="Fuentes de datos" onClick={() => set({ fuentes: true })}>
-          <Icon name="upload" /> <span className="hidden lg:inline">Fuentes</span>
+        <BarButton label="Datos: tablas madre, ramas y sub-ramas" active={datos} onClick={() => set({ datos: !datos })} disabled={!carpeta}>
+          <Icon name="table" /> <span className="hidden lg:inline">Datos</span>
         </BarButton>
+        <BarButton label={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Carpeta'} onClick={() => set({ panelCarpeta: true })}>
+          <Icon name="folder" /> <span className="hidden max-w-[10rem] truncate lg:inline">{carpeta?.nombre || 'Carpeta'}</span>
+        </BarButton>
+        <IndicadorGuardado />
         <BarButton label={tema === 'dark' ? 'Tema claro' : 'Tema oscuro'} onClick={alternar}>
           <Icon name={tema === 'dark' ? 'sun' : 'moon'} />
         </BarButton>
@@ -181,6 +216,7 @@ function Cuerpo() {
 
 function Cargando({ estado, mensaje }: { estado?: string; mensaje?: string }) {
   const set = useApp((s) => s.set)
+  const preguntando = useApp((s) => !!s.preguntaModelo)
   return (
     <div className="grid flex-1 place-items-center p-8">
       <div className="panel max-w-md px-8 py-7 text-center">
@@ -195,16 +231,21 @@ function Cargando({ estado, mensaje }: { estado?: string; mensaje?: string }) {
               <div className="h-full w-1/3 animate-[carga_1.2s_ease-in-out_infinite] rounded-pill bg-ink" />
             </div>
             <h2 className="text-headline">Leyendo el modelo del campus…</h2>
+            {mensaje && <p className="mt-2 text-caption text-ink-secondary">{mensaje}</p>}
           </>
         ) : (
           <>
-            <h2 className="text-headline">Sin datos cargados</h2>
-            <p className="mt-2 text-body text-ink-secondary">Carga el modelo (.3dm), las bases de edificios y los colaboradores para empezar.</p>
+            <h2 className="text-headline">{preguntando ? 'Elige el modelo' : 'Abriendo la carpeta…'}</h2>
           </>
         )}
-        <button onClick={() => set({ fuentes: true })} className="pressable mt-5 rounded-control bg-ink px-4 py-2 text-label font-medium text-on-ink">
-          Cargar archivos…
-        </button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <button onClick={() => set({ panelCarpeta: true })} className="pressable rounded-control bg-fill px-4 py-2 text-label font-medium hover:bg-hover">
+            Carpeta…
+          </button>
+          <button onClick={() => set({ datos: true })} className="pressable rounded-control bg-ink px-4 py-2 text-label font-medium text-on-ink">
+            Abrir datos
+          </button>
+        </div>
       </div>
     </div>
   )

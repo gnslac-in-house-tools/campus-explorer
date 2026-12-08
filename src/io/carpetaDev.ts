@@ -24,8 +24,8 @@ export function carpetaDev(): Carpeta {
     async fecha(nombre) {
       return (await listar()).find((a) => a.nombre === nombre)?.fecha ?? null
     },
-    async escribir(nombre, texto) {
-      const r = await fetch(url(nombre), { method: 'PUT', body: texto })
+    async escribir(nombre, datos) {
+      const r = await fetch(url(nombre), { method: 'PUT', body: datos })
       if (!r.ok) throw new Error(`No se pudo escribir ${nombre} (${r.status})`)
     },
   }

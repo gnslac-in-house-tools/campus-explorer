@@ -1,9 +1,15 @@
-// Estado de la app: archivos cargados, parámetros de la calculadora, filtros, selección y vista.
+// Estado de la app: la carpeta abierta y lo que se leyó de ella, parámetros de la calculadora (que viven en el
+// archivo de proyecto), filtros, selección y vista.
 import { create } from 'zustand'
 import { DEFAULTS, cloneParams, type Params } from '../engine/params.ts'
-import { dataset, fuenteDe, leerParte, type Fuente, type Partes } from '../io/load.ts'
-import type { Dataset } from '../engine/types.ts'
-import { archivosGuardados, guardarArchivo, guardarVista, vistaGuardada } from './guardado.ts'
+import { ARCHIVO_PLANTAS, dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../io/load.ts'
+import { clasificar, type Carpeta, type Clasificados } from '../io/carpeta.ts'
+import { readBases } from '../io/readDrawing.ts'
+import { ARCHIVO_CONTEXTO, type ArchivoContexto } from '../io/contexto.ts'
+import type { ArchivoPlantas } from '../io/plantas.ts'
+import type { Dataset, Outline } from '../engine/types.ts'
+import { useProyecto } from './proyecto.ts'
+import { guardarVista, vistaGuardada } from './guardado.ts'
 
 export type Tab = 'modelo' | 'vicerrectorias' | 'escenarios'
 export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp'
@@ -15,35 +21,44 @@ export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrect
 export type StatsDim = 'espacio' | 'organizacion' | 'edificio'
 export type StatsGrafica = 'treemap' | 'donut' | 'barras'
 export type StatsMedida = 'area' | 'personas'
+/** Nodo elegido en el árbol de la ventana de datos. */
+export type NodoDatos = { tipo: 'madre' | 'rama' | 'subrama'; id: string }
 
-const PARAMS_KEY = 'campus.params.v2'
-const FUENTES: Fuente[] = ['modelo', 'bases', 'colaboradores']
 const FILTROS_VACIOS: Record<FiltroKey, string[]> = { edificio: [], nivel: [], categoria: [], tipo: [], vicerrectoria: [], direccion: [], grupo: [], tipologia: [], reservable: [], validacion: [] }
 
 /** El edificio en foco: hay exactamente un edificio en el filtro. Sin foco se ve el conjunto. */
 export const edificioFoco = (f: Record<FiltroKey, string[]>): string | null => (f.edificio.length === 1 ? f.edificio[0] : null)
 
-function paramsGuardados(): Params {
-  try {
-    const raw = localStorage.getItem(PARAMS_KEY)
-    if (raw) return { ...cloneParams(DEFAULTS), ...(JSON.parse(raw) as Partial<Params>) }
-  } catch {
-    /* sin almacenamiento: los por defecto */
-  }
-  return cloneParams(DEFAULTS)
+/** Lectura del modelo y lo demás de la carpeta. */
+export interface Carga {
+  estado: 'cargando' | 'ok' | 'error'
+  mensaje: string
 }
 
-export interface Carga {
-  fuente: Fuente
-  estado: 'cargando' | 'ok' | 'error'
-  nombre: string
-  mensaje?: string
+/** Lo que eligió (o se eligió solo) al abrir la carpeta. */
+export interface Elegidos {
+  modelo: string
+  /** Planos .dwg/.dxf de bases de edificios (opcionales). */
+  bases: string[]
 }
 
 interface State {
   partes: Partes
   data: Dataset | null
-  cargas: Partial<Record<Fuente, Carga>>
+  /** Huella del modelo leído (ver huellaModelo). */
+  huellaModelo: string | null
+  /** Estado de la lectura del modelo; null antes de abrir una carpeta. */
+  carga: Carga | null
+  /** Los archivos de la carpeta abierta, por clase. */
+  clasificados: Clasificados | null
+  /** Error al abrir la carpeta (p. ej. archivo de proyecto dañado). */
+  errorCarpeta: string | null
+  /** Abriendo una carpeta (antes de leer el modelo). */
+  abriendo: boolean
+  /** Varios .3dm sin uno guardado en el proyecto: hay que preguntar cuál. */
+  preguntaModelo: string[] | null
+  /** Diálogo para crear una tabla madre. */
+  nuevaMadre: boolean
   params: Params
   filtros: Record<FiltroKey, string[]>
   busqueda: string
@@ -60,10 +75,18 @@ interface State {
   /** Stats: jerarquía, gráfica, medida del tamaño y «expandir al siguiente nivel» (todo el nivel 2 a la vez). */
   stats: { dim: StatsDim; grafica: StatsGrafica; medida: StatsMedida; expandir: boolean }
   calculadora: boolean
-  fuentes: boolean
+  /** Panel «Carpeta» (nombre, archivos usados, guardado, cambiar carpeta). */
+  panelCarpeta: boolean
+  /** Ventana de datos (pantalla completa). */
+  datos: boolean
+  nodoDatos: NodoDatos | null
 
-  cargarArchivo: (file: File) => Promise<void>
-  cargarEntrada: () => Promise<void>
+  /** Abre una carpeta: el archivo de proyecto, qué modelo usar, la tabla madre si falta, y lee el modelo. */
+  usarCarpeta: (c: Carpeta) => Promise<void>
+  /** Respuesta a «¿qué modelo?» cuando hay varios. */
+  elegirModelo: (archivo: string) => Promise<void>
+  /** Lee el .3dm, plantas.json, contexto.json y las bases, y arma `data`. */
+  cargarDesdeCarpeta: (c: Carpeta, elegidos: Elegidos) => Promise<void>
   setParams: (fn: (p: Params) => void) => void
   resetParams: () => void
   toggleFiltro: (k: FiltroKey, v: string) => void
@@ -76,27 +99,46 @@ interface State {
   set: (s: Partial<State>) => void
 }
 
+const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Cambios de parámetros a menos de esto del anterior se juntan en un paso de deshacer. */
+const JUNTAR_MS = 1000
+let ultimoParametro = 0
+
+/** Cada carpeta (o modelo) que se abre invalida las lecturas en curso de la anterior. */
+let generacion = 0
+
+async function leerJson<T>(c: Carpeta, nombre: string): Promise<T> {
+  return JSON.parse(new TextDecoder().decode(await c.leer(nombre))) as T
+}
+
+/** Los parámetros del proyecto completados con los por defecto (un archivo viejo puede no traer todos). */
+const paramsDe = (p: Params | null): Params => (p ? { ...cloneParams(DEFAULTS), ...p } : cloneParams(DEFAULTS))
+
 export const useApp = create<State>((set, get) => {
-  /** Lee un archivo y rearma el dataset. */
-  async function cargar(f: Fuente, nombre: string, bytes: () => Promise<ArrayBuffer>): Promise<boolean> {
-    set((s) => ({ cargas: { ...s.cargas, [f]: { fuente: f, estado: 'cargando', nombre } } }))
-    try {
-      const parte = await leerParte(f, nombre, await bytes())
-      const partes = { ...get().partes, ...parte }
-      set((s) => ({ partes, data: dataset(partes), cargas: { ...s.cargas, [f]: { fuente: f, estado: 'ok', nombre } } }))
-      return true
-    } catch (e) {
-      set((s) => ({ cargas: { ...s.cargas, [f]: { fuente: f, estado: 'error', nombre, mensaje: e instanceof Error ? e.message : String(e) } } }))
-      return false
+  /** Después de saber qué modelo usar: la madre si falta y la lectura del modelo. */
+  async function continuar(c: Carpeta, cl: Clasificados, modelo: string | null) {
+    const p = useProyecto.getState().h.presente
+    if (!p.madres.length && cl.excels.length) set({ nuevaMadre: true })
+    if (!modelo) {
+      set({ carga: { estado: 'error', mensaje: 'La carpeta no tiene un modelo (.3dm).' } })
+      return
     }
+    await get().cargarDesdeCarpeta(c, { modelo, bases: cl.bases })
   }
 
   const v = vistaGuardada<State>()
   return {
     partes: {},
     data: null,
-    cargas: {},
-    params: paramsGuardados(),
+    huellaModelo: null,
+    carga: null,
+    clasificados: null,
+    errorCarpeta: null,
+    abriendo: false,
+    preguntaModelo: null,
+    nuevaMadre: false,
+    params: cloneParams(DEFAULTS),
     // el nivel antes era «edificio|nivel»: se queda solo el código
     filtros: { ...FILTROS_VACIOS, ...v.filtros, nivel: [...new Set((v.filtros?.nivel ?? []).map((n) => n.split('|').pop()!))] },
     busqueda: '',
@@ -111,45 +153,114 @@ export const useApp = create<State>((set, get) => {
     masKpis: false,
     stats: { dim: 'espacio', grafica: 'treemap', medida: 'area', expandir: false, ...v.stats },
     calculadora: false,
-    fuentes: false,
+    panelCarpeta: false,
+    datos: false,
+    nodoDatos: null,
 
-    async cargarArchivo(file) {
-      const f = fuenteDe(file.name)
-      if (!f) return
-      const bytes = await file.arrayBuffer()
-      // copia antes de leer: el lector puede quedarse con el buffer
-      const copia = bytes.slice(0)
-      if (await cargar(f, file.name, async () => bytes)) {
-        await guardarArchivo(f, { nombre: file.name, bytes: copia })
+    async usarCarpeta(c) {
+      const gen = ++generacion
+      set({ abriendo: true, errorCarpeta: null })
+      try {
+        // lanza si el archivo de proyecto está dañado: no se toca, solo se avisa
+        await useProyecto.getState().abrir(c)
+        const cl = clasificar((await c.listar()).map((a) => a.nombre))
+        if (gen !== generacion) return
+        set({
+          abriendo: false,
+          clasificados: cl,
+          partes: {},
+          data: null,
+          huellaModelo: null,
+          carga: null,
+          preguntaModelo: null,
+          nuevaMadre: false,
+          nodoDatos: null,
+          seleccion: null,
+        })
+        const guardado = useProyecto.getState().h.presente.modelo?.archivo ?? null
+        const modelo = modeloAUsar(cl.modelos, guardado)
+        if (!modelo && cl.modelos.length > 1) {
+          set({ preguntaModelo: cl.modelos })
+          return
+        }
+        await continuar(c, cl, modelo)
+      } catch (e) {
+        if (gen === generacion) set({ abriendo: false, errorCarpeta: mensaje(e) })
       }
     },
-    async cargarEntrada() {
-      // lo que se cargó a mano en este navegador (IndexedDB); el modelo primero: fija el origen local de las bases
-      const guardados = await archivosGuardados()
-      for (const f of FUENTES) {
-        const a = guardados[f]
-        if (a) await cargar(f, a.nombre, async () => a.bytes)
-      }
-      // sin nada guardado, la app arranca vacía: se abre el diálogo de fuentes
-      if (!get().data) set({ fuentes: true })
+
+    async elegirModelo(archivo) {
+      const c = useProyecto.getState().carpeta
+      const cl = get().clasificados
+      set({ preguntaModelo: null })
+      if (c && cl) await continuar(c, cl, archivo)
     },
+
+    async cargarDesdeCarpeta(c, elegidos) {
+      const gen = ++generacion
+      set({ carga: { estado: 'cargando', mensaje: `Leyendo ${elegidos.modelo}…` }, partes: {}, data: null, huellaModelo: null })
+      try {
+        const nombres = new Set((await c.listar()).map((a) => a.nombre))
+        const modelo = (await leerParte('modelo', elegidos.modelo, await c.leer(elegidos.modelo))).modelo!
+        const avisos = [...modelo.avisos]
+        // las bases, plantas y contexto son opcionales: si uno falla se avisa y se sigue
+        const outlines: Outline[] = []
+        for (const b of elegidos.bases) {
+          try {
+            outlines.push(...(await readBases(b, await c.leer(b))))
+          } catch (e) {
+            avisos.push(`${b}: ${mensaje(e)}`)
+          }
+        }
+        let plantas: ArchivoPlantas | undefined
+        let contexto: ArchivoContexto | undefined
+        if (nombres.has(ARCHIVO_PLANTAS)) {
+          try {
+            plantas = await leerJson<ArchivoPlantas>(c, ARCHIVO_PLANTAS)
+          } catch (e) {
+            avisos.push(`${ARCHIVO_PLANTAS}: ${mensaje(e)}`)
+          }
+        }
+        if (nombres.has(ARCHIVO_CONTEXTO)) {
+          try {
+            contexto = await leerJson<ArchivoContexto>(c, ARCHIVO_CONTEXTO)
+          } catch (e) {
+            avisos.push(`${ARCHIVO_CONTEXTO}: ${mensaje(e)}`)
+          }
+        }
+        if (gen !== generacion) return
+        const partes: Partes = {
+          modelo: { ...modelo, avisos },
+          bases: elegidos.bases.length ? { nombre: elegidos.bases.join(', '), outlines } : undefined,
+          plantas,
+          contexto,
+        }
+        const huella = huellaModelo(modelo.spaces)
+        set({ partes, data: dataset(partes), huellaModelo: huella, carga: { estado: 'ok', mensaje: elegidos.modelo } })
+        const pr = useProyecto.getState()
+        const m = pr.h.presente.modelo
+        if (pr.carpeta === c && (!m || m.archivo !== elegidos.modelo || m.huella !== huella)) {
+          pr.cambiar((p) => ({ ...p, modelo: { archivo: elegidos.modelo, huella } }), 'Modelo')
+        }
+      } catch (e) {
+        if (gen === generacion) set({ carga: { estado: 'error', mensaje: `${elegidos.modelo}: ${mensaje(e)}` } })
+      }
+    },
+
     setParams(fn) {
       const p = cloneParams(get().params)
       fn(p)
-      try {
-        localStorage.setItem(PARAMS_KEY, JSON.stringify(p))
-      } catch {
-        /* sin almacenamiento */
-      }
-      set({ params: p })
+      // el proyecto es la fuente: la suscripción de abajo trae `params` de vuelta (y así también deshacer).
+      // Cambios seguidos (teclear un número) cuentan como un solo paso de deshacer.
+      const ahora = Date.now()
+      const h = useProyecto.getState().h
+      const juntar = ahora - ultimoParametro < JUNTAR_MS && h.pasado[h.pasado.length - 1]?.etiqueta === 'Parámetros' && !h.futuro.length
+      ultimoParametro = ahora
+      useProyecto.getState().cambiar((x) => ({ ...x, parametros: p }), 'Parámetros')
+      if (juntar) useProyecto.setState((s) => ({ h: { ...s.h, pasado: s.h.pasado.slice(0, -1) } }))
     },
     resetParams() {
-      try {
-        localStorage.removeItem(PARAMS_KEY)
-      } catch {
-        /* sin almacenamiento */
-      }
-      set({ params: cloneParams(DEFAULTS) })
+      useProyecto.getState().cambiar((x) => ({ ...x, parametros: null }), 'Restablecer parámetros')
     },
     toggleFiltro(k, v) {
       const cur = get().filtros[k]
@@ -178,6 +289,12 @@ export const useApp = create<State>((set, get) => {
     },
     set: (s) => set(s),
   }
+})
+
+// los parámetros siguen al proyecto: al abrir, al cambiar, al deshacer y al recargar la versión de otra persona
+useProyecto.subscribe((s, antes) => {
+  const p = s.h.presente.parametros
+  if (p !== antes.h.presente.parametros) useApp.setState({ params: paramsDe(p) })
 })
 
 // la vista sigue igual al recargar (donde el navegador deja guardar; ver guardado.ts)

@@ -23,5 +23,6 @@ plantas.json
 contexto.json
 datos/
 campus-explorer.proyecto*.json
-# Código fuente del motor (no son datos del usuario)
+# Código fuente (no son datos del usuario): el motor y la ventana de datos
 !src/engine/datos/
+!src/views/datos/

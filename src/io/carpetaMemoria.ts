@@ -35,9 +35,9 @@ export function carpetaEnMemoria(
     async fecha(nombre) {
       return entradas.get(nombre)?.fecha ?? null
     },
-    async escribir(nombre, texto) {
+    async escribir(nombre, datos) {
       if (!escribible) throw new Error('La carpeta es de solo lectura')
-      entradas.set(nombre, { datos: aBuffer(texto), fecha: ++reloj })
+      entradas.set(nombre, { datos: aBuffer(datos), fecha: ++reloj })
     },
     tocar(nombre) {
       const e = entradas.get(nombre)

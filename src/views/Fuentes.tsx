@@ -1,157 +1,268 @@
-// Fuentes de datos: las tres entradas (modelo .3dm, bases .dwg/.dxf, colaboradores .xlsx), su estado y cómo
-// reemplazarlas. También acepta arrastrar archivos sobre toda la app.
-import { useEffect, useRef, useState } from 'react'
+// Panel «Carpeta»: qué carpeta está abierta, qué archivos se usan de ella, el estado del guardado del archivo de
+// proyecto y «Cambiar carpeta». También el indicador de guardado y el aviso de cambio externo de la barra superior.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../state/store.ts'
-import { ACEPTA, type Fuente } from '../io/load.ts'
-import { hayAlmacen } from '../state/guardado.ts'
-import { usePrepared } from '../state/derived.ts'
+import { useProyecto } from '../state/proyecto.ts'
+import { ARCHIVO_PROYECTO, clasificar, type Carpeta } from '../io/carpeta.ts'
+import { abrirCarpeta, carpetaDeArchivos, hayAccesoCarpeta } from '../io/carpetaNavegador.ts'
+import { ARCHIVO_USER_TEXT, exportarUserText } from '../io/exportarUserText.ts'
 import { fmt } from '../engine/format.ts'
 import { Icon } from './controls.tsx'
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, Dialogo } from './Dialogo.tsx'
 
-const INFO: Record<Fuente, { t: string; d: string }> = {
-  modelo: { t: 'Modelo 3D (.3dm)', d: 'Un objeto por espacio, con su User Text (ID, Nombre, Categoría, asientos, Vicerrectoría…). El área sale de su cara inferior.' },
-  bases: { t: 'Bases de edificios (.dwg / .dxf)', d: 'Polilíneas cerradas en las coordenadas del modelo. Cada una crece hasta el tope más alto de los espacios que contiene.' },
-  colaboradores: { t: 'Colaboradores (.xlsx)', d: 'Base anonimizada, pestaña «Colaboradores», ya cruzada a espacios por GUID. Solo lectura.' },
-}
+const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function Fuentes() {
-  const abierta = useApp((s) => s.fuentes)
-  const set = useApp((s) => s.set)
-  const cargas = useApp((s) => s.cargas)
-  const data = useApp((s) => s.data)
-  const pr = usePrepared()
-  if (!abierta) return null
-  return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/30 p-4" onClick={() => set({ fuentes: false })}>
-      <div role="dialog" aria-modal aria-labelledby="h-fuentes" className="panel max-h-[92svh] w-[min(40rem,100%)] overflow-y-auto shadow-sheet" onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between border-b border-separator px-panel-pad py-3">
-          <h2 id="h-fuentes" className="text-headline">
-            Fuentes de datos
-          </h2>
-          <button onClick={() => set({ fuentes: false })} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar">
-            <Icon name="close" />
-          </button>
-        </header>
-        <div className="space-y-3 px-panel-pad py-4">
-          {(['modelo', 'bases', 'colaboradores'] as const).map((f) => (
-            <Entrada key={f} f={f} estado={cargas[f]?.estado} nombre={cargas[f]?.nombre} mensaje={cargas[f]?.mensaje} />
-          ))}
-          <Guardado />
-          {data && pr && (
-            <div className="rounded-control bg-panel-sunken px-3 py-2 text-caption">
-              <b className="font-semibold">Resumen:</b> {fmt(data.spaces.length)} espacios · {fmt(data.outlines.length)} bases ({pr.buildings.filter((b) => b.outline && b.espacios).length} con
-              espacios) · {fmt(data.people.length)} personas en la base ({fmt(pr.ligas.guid)} ligadas por GUID, {fmt(pr.ligas.id)} por ID)
-              {data.avisos.length > 0 && (
-                <ul className="mt-1 list-disc pl-4 text-ink-secondary">
-                  {data.avisos.slice(0, 6).map((a) => (
-                    <li key={a}>{a}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** Cómo se cargan los archivos y qué se guarda al recargar. */
-function Guardado() {
-  return (
-    <div className="space-y-2 text-caption text-ink-secondary">
-      <p>La app no trae datos: elige tus archivos aquí o arrástralos sobre la ventana.</p>
-      {hayAlmacen ? (
-        <p>
-          Lo que cargues aquí, los filtros, la vista y los parámetros de la calculadora se guardan <b className="font-semibold text-ink">en este navegador</b> y siguen
-          igual al recargar. Nadie más los ve.
-        </p>
-      ) : (
-        <p className="rounded-control bg-panel-sunken px-3 py-2 text-ink">
-          <b className="font-semibold">Este navegador no deja guardar nada.</b> Al recargar tendrás que volver a cargar los archivos y los valores vuelven a los
-          que trae la app.
-        </p>
-      )}
-    </div>
-  )
-}
-
-function Entrada({ f, estado, nombre, mensaje }: { f: Fuente; estado?: string; nombre?: string; mensaje?: string }) {
+/** Abrir carpeta (con escritura, Chrome y Edge) o, donde no se puede, elegirla de solo lectura. */
+export function BotonesCarpeta({ texto, primario = true }: { texto?: string; primario?: boolean }) {
+  const usar = useApp((s) => s.usarCarpeta)
   const ref = useRef<HTMLInputElement>(null)
-  const cargar = useApp((s) => s.cargarArchivo)
+  useEffect(() => {
+    // webkitdirectory no está en los tipos de React
+    ref.current?.setAttribute('webkitdirectory', '')
+  }, [])
+  const clase = primario ? BOTON_PRIMARIO : BOTON_SECUNDARIO
+  const conCarpeta = async (dar: () => Promise<Carpeta>) => {
+    try {
+      await usar(await dar())
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return // canceló el diálogo
+      useApp.getState().set({ errorCarpeta: mensaje(e) })
+    }
+  }
+  if (hayAccesoCarpeta) {
+    return (
+      <button onClick={() => void conCarpeta(abrirCarpeta)} className={clase}>
+        {texto ?? 'Abrir carpeta'}
+      </button>
+    )
+  }
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-control border border-separator p-3 sm:flex-nowrap">
-      <span
-        className={`mt-[2px] grid h-[24px] w-[24px] shrink-0 place-items-center rounded-pill ${estado === 'ok' ? 'bg-status-within-soft text-status-within' : estado === 'error' ? 'bg-earth-soft text-status-over' : 'bg-fill text-ink-secondary'}`}
-        aria-hidden
-      >
-        <Icon name={estado === 'ok' ? 'check' : estado === 'error' ? 'alert' : 'upload'} size={14} />
-      </span>
-      <div className="min-w-0 flex-1 basis-48">
-        <div className="text-label font-semibold">{INFO[f].t}</div>
-        <div className="text-caption text-ink-secondary">{INFO[f].d}</div>
-        <div className="mt-1 text-caption">
-          {estado === 'cargando' && <span className="text-ink-secondary">Leyendo {nombre}…</span>}
-          {estado === 'ok' && <span>{nombre}</span>}
-          {estado === 'error' && (
-            <span className="text-status-over">
-              {nombre}: {mensaje}
-            </span>
-          )}
-          {!estado && <span className="text-ink-secondary">Sin cargar</span>}
-        </div>
-      </div>
-      <button onClick={() => ref.current?.click()} className="pressable shrink-0 rounded-control bg-fill px-3 py-1.5 text-label font-medium hover:bg-hover">
-        Reemplazar…
+    <>
+      <button onClick={() => ref.current?.click()} className={clase}>
+        {texto ? `${texto} (solo lectura)` : 'Elegir carpeta (solo lectura)'}
       </button>
       <input
         ref={ref}
         type="file"
-        accept={ACEPTA[f]}
+        multiple
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void cargar(file)
+          const files = e.target.files
+          if (files?.length) void conCarpeta(async () => carpetaDeArchivos(files))
           e.target.value = ''
         }}
       />
+    </>
+  )
+}
+
+const ESTADOS = {
+  ok: { texto: 'Guardado', icono: 'check' },
+  guardando: { texto: 'Guardando…', icono: 'upload' },
+  'solo-lectura': { texto: 'Solo lectura', icono: 'alert' },
+  error: { texto: 'Error al guardar', icono: 'alert' },
+  'cambio-externo': { texto: 'Sin guardar: cambio externo', icono: 'alert' },
+} as const
+
+/** Estado del guardado del archivo de proyecto, para la barra superior. */
+export function IndicadorGuardado() {
+  const carpeta = useProyecto((s) => s.carpeta)
+  const guardado = useProyecto((s) => s.guardado)
+  const error = useProyecto((s) => s.errorGuardado)
+  if (!carpeta) return null
+  const e = ESTADOS[guardado]
+  const malo = guardado === 'error' || guardado === 'cambio-externo'
+  const title =
+    guardado === 'error'
+      ? (error ?? undefined)
+      : guardado === 'solo-lectura'
+        ? 'La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan'
+        : `Archivo de proyecto: ${ARCHIVO_PROYECTO}`
+  return (
+    <span role="status" title={title} className={`inline-flex items-center gap-1 whitespace-nowrap px-1 text-caption ${malo ? 'text-status-over' : 'text-ink-secondary'}`}>
+      <Icon name={e.icono} size={13} />
+      <span>{e.texto}</span>
+    </span>
+  )
+}
+
+/** Otra persona guardó el proyecto mientras estaba abierto: no se sobrescribe; se elige qué hacer. */
+export function AvisoCambioExterno() {
+  const guardado = useProyecto((s) => s.guardado)
+  const copia = useProyecto((s) => s.ultimaCopia)
+  const recargar = useProyecto((s) => s.recargarExterno)
+  const comoCopia = useProyecto((s) => s.guardarComoCopia)
+  if (guardado === 'cambio-externo') {
+    return (
+      <div role="alert" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-earth-soft px-gutter py-2 text-label">
+        <Icon name="alert" />
+        <span className="min-w-0 flex-1">
+          Otra persona guardó el archivo de proyecto mientras lo tenías abierto. Tus cambios no se guardaron para no pisar los suyos.
+        </span>
+        <button onClick={() => void recargar()} className={BOTON_SECUNDARIO}>
+          Recargar su versión
+        </button>
+        <button onClick={() => void comoCopia()} className={BOTON_PRIMARIO}>
+          Guardar la mía como copia
+        </button>
+      </div>
+    )
+  }
+  if (!copia) return null
+  return (
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 bg-panel-sunken px-gutter py-2 text-label">
+      <Icon name="check" />
+      <span className="min-w-0 flex-1">Tu versión quedó en la carpeta como «{copia}». Ya tienes abierta la versión del equipo.</span>
+      <button onClick={() => useProyecto.setState({ ultimaCopia: null })} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cerrar aviso">
+        <Icon name="close" size={14} />
+      </button>
     </div>
   )
 }
 
-/** Soltar archivos sobre la app: cada uno va a su entrada según la extensión (el .3dm primero). */
-export function SoltarArchivos() {
-  const [encima, setEncima] = useState(false)
-  const cargar = useApp((s) => s.cargarArchivo)
-  useEffect(() => {
-    const over = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      e.preventDefault()
-      setEncima(true)
-    }
-    const leave = (e: DragEvent) => {
-      if (!e.relatedTarget) setEncima(false)
-    }
-    const drop = async (e: DragEvent) => {
-      if (!e.dataTransfer?.files.length) return
-      e.preventDefault()
-      setEncima(false)
-      const files = [...e.dataTransfer.files].sort((a, b) => Number(!/\.3dm$/i.test(a.name)) - Number(!/\.3dm$/i.test(b.name)))
-      for (const f of files) await cargar(f)
-    }
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
-    return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
-    }
-  }, [cargar])
-  if (!encima) return null
+function descargar(bytes: ArrayBuffer, nombre: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function Fila({ titulo, estado, children }: { titulo: string; estado: 'ok' | 'no' | 'error' | 'cargando'; children: ReactNode }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/25">
-      <div className="panel px-6 py-4 text-headline shadow-sheet">Suelta el .3dm, el .dwg/.dxf o el .xlsx</div>
-    </div>
+    <li className="flex items-start gap-3 py-2">
+      <span
+        className={`mt-[2px] grid h-[22px] w-[22px] shrink-0 place-items-center rounded-pill ${
+          estado === 'ok' ? 'bg-status-within-soft text-status-within' : estado === 'error' ? 'bg-earth-soft text-status-over' : 'bg-fill text-ink-secondary'
+        }`}
+        aria-hidden
+      >
+        <Icon name={estado === 'ok' ? 'check' : estado === 'error' ? 'alert' : estado === 'cargando' ? 'upload' : 'close'} size={13} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-label font-semibold">{titulo}</div>
+        <div className="break-words text-caption text-ink-secondary">{children}</div>
+      </div>
+    </li>
+  )
+}
+
+export function PanelCarpeta() {
+  const abierta = useApp((s) => s.panelCarpeta)
+  const set = useApp((s) => s.set)
+  const partes = useApp((s) => s.partes)
+  const data = useApp((s) => s.data)
+  const carga = useApp((s) => s.carga)
+  const cl = useApp((s) => s.clasificados)
+  const errorCarpeta = useApp((s) => s.errorCarpeta)
+  const carpeta = useProyecto((s) => s.carpeta)
+  const proyecto = useProyecto((s) => s.h.presente)
+  const erroresTablas = useProyecto((s) => s.erroresTablas)
+  const errorGuardado = useProyecto((s) => s.errorGuardado)
+  const guardado = useProyecto((s) => s.guardado)
+  const revision = useProyecto((s) => s.revisionArchivo)
+  const [exportado, setExportado] = useState<string | null>(null)
+  if (!abierta || !carpeta) return null
+
+  const exportar = async () => {
+    if (!partes.modelo) return
+    const bytes = exportarUserText(partes.modelo.spaces)
+    const n = fmt(partes.modelo.spaces.length)
+    if (carpeta.escribible) {
+      try {
+        await carpeta.escribir(ARCHIVO_USER_TEXT, bytes)
+        // ya está en la carpeta: se puede elegir como madre
+        set({ clasificados: clasificar((await carpeta.listar()).map((a) => a.nombre)) })
+        setExportado(`Se guardó «${ARCHIVO_USER_TEXT}» en la carpeta (${n} objetos).`)
+        return
+      } catch {
+        /* la carpeta no deja escribir este archivo: se descarga */
+      }
+    }
+    descargar(bytes, ARCHIVO_USER_TEXT)
+    setExportado(`Se descargó «${ARCHIVO_USER_TEXT}» (${n} objetos); ponlo en la carpeta si quieres usarlo como madre.`)
+  }
+
+  const usados = new Set(proyecto.madres.map((m) => m.archivo))
+  const otrosExcel = (cl?.excels ?? []).filter((x) => !usados.has(x))
+
+  return (
+    <Dialogo
+      titulo="Carpeta"
+      onCerrar={() => set({ panelCarpeta: false })}
+      ancho="40rem"
+      z="z-40"
+      pie={
+        <>
+          {partes.modelo && (
+            <button onClick={() => void exportar()} className={BOTON_SECUNDARIO} title="Una fila por objeto del .3dm con todo su User Text">
+              Exportar User Text a Excel
+            </button>
+          )}
+          <BotonesCarpeta texto="Cambiar carpeta" />
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <div className="text-headline">{carpeta.nombre || 'Carpeta sin nombre'}</div>
+          <p className="text-caption text-ink-secondary">
+            {carpeta.escribible
+              ? 'Con escritura: los cambios a las tablas y los parámetros se guardan en el archivo de proyecto de esta carpeta.'
+              : 'Solo lectura: puedes revisar todo, pero los cambios se quedan en esta pestaña y no se guardan. Para guardar, abre la carpeta en Chrome o Edge.'}{' '}
+            Los archivos no salen de esta computadora.
+          </p>
+        </div>
+        {errorCarpeta && <p className="rounded-control bg-earth-soft px-3 py-2 text-caption text-status-over">{errorCarpeta}</p>}
+        <ul className="divide-y divide-separator">
+          <Fila
+            titulo="Modelo (.3dm)"
+            estado={carga?.estado === 'ok' ? 'ok' : carga?.estado === 'error' ? 'error' : carga?.estado === 'cargando' ? 'cargando' : 'no'}
+          >
+            {carga?.estado === 'ok' && partes.modelo
+              ? `${partes.modelo.nombre}: ${fmt(partes.modelo.spaces.length)} espacios con ID`
+              : (carga?.mensaje ?? 'Sin modelo')}
+          </Fila>
+          <Fila titulo="Bases de edificios (.dwg / .dxf)" estado={partes.bases ? 'ok' : 'no'}>
+            {partes.bases ? `${partes.bases.nombre}: ${fmt(data?.outlines.length ?? 0)} contornos` : 'Ninguna en la carpeta (opcional)'}
+          </Fila>
+          <Fila titulo="plantas.json" estado={partes.plantas ? 'ok' : 'no'}>
+            {partes.plantas ? `${fmt(partes.plantas.planos?.length ?? 0)} plantas` : 'No está (opcional): el visor dibuja solo las huellas'}
+          </Fila>
+          <Fila titulo="contexto.json" estado={partes.contexto ? 'ok' : 'no'}>
+            {partes.contexto ? 'Plano de conjunto' : 'No está (opcional)'}
+          </Fila>
+          {proyecto.madres.map((m) => (
+            <Fila key={m.id} titulo={`Tabla madre: ${m.archivo}`} estado={erroresTablas[m.id] ? 'error' : 'ok'}>
+              Hoja «{m.hoja}», encabezados en la fila {m.filaEncabezados}
+              {m.llaveFila ? `, llave «${m.llaveFila}»` : ', sin columna llave'}
+              {erroresTablas[m.id] && <span className="block text-status-over">{erroresTablas[m.id]}</span>}
+            </Fila>
+          ))}
+          {otrosExcel.length > 0 && (
+            <Fila titulo="Otros Excel en la carpeta" estado="no">
+              {otrosExcel.join(', ')}
+            </Fila>
+          )}
+          <Fila titulo={ARCHIVO_PROYECTO} estado={guardado === 'error' || guardado === 'cambio-externo' ? 'error' : 'ok'}>
+            {revision > 0 ? `Revisión ${revision}` : 'Se crea con el primer cambio'} · <IndicadorGuardado />
+            {guardado === 'error' && errorGuardado && <span className="block text-status-over">{errorGuardado}</span>}
+          </Fila>
+        </ul>
+        {data && data.avisos.length > 0 && (
+          <div className="rounded-control bg-panel-sunken px-3 py-2 text-caption">
+            <b className="font-semibold">Avisos del modelo</b>
+            <ul className="mt-1 list-disc pl-4 text-ink-secondary">
+              {data.avisos.slice(0, 6).map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+              {data.avisos.length > 6 && <li>y {fmt(data.avisos.length - 6)} más</li>}
+            </ul>
+          </div>
+        )}
+        {exportado && <p className="text-caption text-ink-secondary">{exportado}</p>}
+      </div>
+    </Dialogo>
   )
 }

@@ -1,35 +1,20 @@
-// Arma el Dataset a partir de los tres archivos de entrada: modelo (.3dm), bases de edificios (.dwg/.dxf) y
-// colaboradores (.xlsx).
-import type { Dataset, Outline, RawPerson, RawSpace } from '../engine/types.ts'
+// Arma el Dataset a partir de los archivos de la carpeta: modelo (.3dm), bases de edificios (.dwg/.dxf) y, si
+// están, plantas.json y contexto.json. Las tablas de Excel no pasan por aquí: van por las madres del proyecto.
+import type { Dataset, Outline, RawSpace } from '../engine/types.ts'
+import { fnv1a } from '../engine/datos/tabla.ts'
 import { aOrigenLocal, read3dm } from './read3dm.ts'
 import { contornosLocales, readBases } from './readDrawing.ts'
-import { readPeople } from './readPeople.ts'
 import { plantasLocales, type ArchivoPlantas } from './plantas.ts'
 import { contextoLocal, type ArchivoContexto } from './contexto.ts'
 
-export type Fuente = 'modelo' | 'bases' | 'colaboradores'
-
-export const ACEPTA: Record<Fuente, string> = {
-  modelo: '.3dm',
-  bases: '.dwg,.dxf',
-  colaboradores: '.xlsx,.xls',
-}
-
-/** A qué entrada corresponde un archivo, por su extensión. */
-export function fuenteDe(nombre: string): Fuente | null {
-  if (/\.3dm$/i.test(nombre)) return 'modelo'
-  if (/\.(dwg|dxf)$/i.test(nombre)) return 'bases'
-  if (/\.xlsx?$/i.test(nombre)) return 'colaboradores'
-  return null
-}
+export type Fuente = 'modelo' | 'bases'
 
 export interface Partes {
   modelo?: { nombre: string; spaces: RawSpace[]; avisos: string[] }
   bases?: { nombre: string; outlines: Outline[] }
-  colaboradores?: { nombre: string; people: RawPerson[] }
-  /** Plantas arquitectónicas alineadas (scripts/plantas/armar.ts). No se cargan a mano: vienen con el proyecto. */
+  /** Plantas arquitectónicas alineadas (scripts/plantas/armar.ts), de plantas.json en la carpeta. */
   plantas?: ArchivoPlantas
-  /** Plano de conjunto simplificado (scripts/plantas/contexto.ts). También viene con el proyecto. */
+  /** Plano de conjunto simplificado (scripts/plantas/contexto.ts), de contexto.json en la carpeta. */
   contexto?: ArchivoContexto
 }
 
@@ -38,8 +23,21 @@ export async function leerParte(f: Fuente, nombre: string, bytes: ArrayBuffer): 
     const m = await read3dm(bytes)
     return { modelo: { nombre, spaces: m.spaces, avisos: m.avisos } }
   }
-  if (f === 'bases') return { bases: { nombre, outlines: await readBases(nombre, bytes) } }
-  return { colaboradores: { nombre, people: await readPeople(bytes) } }
+  return { bases: { nombre, outlines: await readBases(nombre, bytes) } }
+}
+
+/**
+ * Huella del modelo: FNV-1a sobre la lista ordenada `guid:ID` de sus espacios (ID = User Text «ID», o vacío).
+ * No depende del orden de los objetos ni de la geometría: cambia si cambian los objetos o sus ID.
+ */
+export function huellaModelo(spaces: RawSpace[]): string {
+  return fnv1a(spaces.map((s) => `${s.guid}:${s.attrs['ID'] ?? ''}`).sort().join('\n'))
+}
+
+/** Qué .3dm usar: el que guarda el proyecto si sigue en la carpeta; si no, el único. null = hay que preguntar. */
+export function modeloAUsar(modelos: string[], guardado: string | null): string | null {
+  if (guardado !== null && modelos.includes(guardado)) return guardado
+  return modelos.length === 1 ? modelos[0] : null
 }
 
 /** Une las partes en un Dataset (coordenadas locales). Las huellas del modelo fijan el origen. */
@@ -53,12 +51,13 @@ export function dataset(p: Partes): Dataset | null {
   if (p.bases && !p.bases.outlines.length) avisos.push('El archivo de bases no tiene polilíneas cerradas')
   return {
     spaces,
-    people: p.colaboradores?.people ?? [],
+    // las personas llegan con la capa «Empleados» (siguiente fase)
+    people: [],
     outlines,
     plantas: plantasLocales(p.plantas, origin),
     contexto: contextoLocal(p.contexto, origin),
     origin,
-    fuentes: { modelo: p.modelo.nombre, bases: p.bases?.nombre, colaboradores: p.colaboradores?.nombre },
+    fuentes: { modelo: p.modelo.nombre, bases: p.bases?.nombre },
     avisos,
   }
 }
