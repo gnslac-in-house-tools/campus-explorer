@@ -1,6 +1,9 @@
 // El archivo de proyecto: las recetas (madres, ramas, sub-ramas, ligas) y las decisiones de quien lo armó.
 // Nunca guarda copias de filas de los Excel: solo llaves de fila.
 import type { Params } from '../params.ts'
+import type { ResultadoId } from './ligaId.ts'
+
+export type { ResultadoId }
 
 export type Rol =
   | 'id' | 'nombre' | 'categoria' | 'asientos' | 'vicerrectoria' | 'direccion' | 'cdDirectivo'
@@ -15,8 +18,7 @@ export interface Llave { columna: string; propiedad: string; normalizacion: Reco
 /** id de espacio, campo, valor elegido */
 export interface Decision { id: string; campo: string; valor: string }
 
-// Marcadores: las Tareas 9 y 11 los reemplazan por los tipos del motor.
-export interface ResultadoId { asignados?: unknown }
+// Marcador: la Tarea 11 lo reemplaza por el tipo del motor.
 export interface ResultadoConteo { niveles?: unknown }
 
 export interface Aprobacion<R> { fecha: string; autor: string; huellaDatos: string; llavesFilas: string[]; resultado: R }
