@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { edificioFoco, useApp } from '../state/store.ts'
 import { useVista, useVrFoco } from '../state/derived.ts'
 import { ordenEdificios } from '../engine/params.ts'
-import { esquema, catVar, edificioVar, nombreEdificio } from './colors.ts'
+import { LEYENDA_RESALTADO, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
 import { fmt } from '../engine/format.ts'
 import { BarButton, Icon, Segmented } from './controls.tsx'
 import { encuadreDe, useEncuadre } from './scene/Viewport3D.tsx'
@@ -127,7 +127,12 @@ function Leyenda() {
   const colorBy = useApp((s) => s.colorBy)
   const p = useApp((s) => s.params)
   const vrFoco = useVrFoco()
-  const esq = useMemo(() => esquema(colorBy, pr.spaces, pr.people, p, vrFoco), [colorBy, pr, p, vrFoco])
+  const resaltado = useApp((s) => s.resaltado)
+  const esq = useMemo(
+    // la vista previa del asistente de liga reemplaza los colores (y la leyenda) de «Color por»
+    (): Esquema => (resaltado ? { color: () => '', leyenda: LEYENDA_RESALTADO, titulo: 'Vista previa de la liga' } : esquema(colorBy, pr.spaces, pr.people, p, vrFoco)),
+    [resaltado, colorBy, pr, p, vrFoco],
+  )
   return (
     <div className="glass max-w-[17rem] px-3 py-2" aria-label="Leyenda">
       {esq.titulo && <div className="eyebrow mb-1">{esq.titulo}</div>}

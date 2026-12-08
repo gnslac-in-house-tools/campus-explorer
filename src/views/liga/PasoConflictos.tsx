@@ -11,7 +11,11 @@ import { agruparPorCampo, clave, sinDecidir, type DecisionARevisar } from './log
 const POR_GRUPO = 50
 const CRITERIOS: { c: Criterio; texto: string; title: string }[] = [
   { c: 'masFrecuente', texto: 'El más frecuente', title: 'El valor que traen más filas' },
-  { c: 'anterior', texto: 'Conservar anterior', title: 'Lo que ya tenía el modelo; si no había, el más frecuente' },
+  {
+    c: 'anterior',
+    texto: 'Conservar anterior',
+    title: 'Lo que ya tenía el modelo (si no había, el más frecuente). Un ID con varias geometrías recibe un solo valor para todas: el primero de sus anteriores.',
+  },
   { c: 'nuevo', texto: 'Usar nuevo', title: 'El valor del Excel (el más frecuente si hay varios)' },
 ]
 
@@ -34,12 +38,14 @@ function Grupo({
   elegidas,
   onElegir,
   revisar,
+  geometrias,
 }: {
   campo: string
   conflictos: Conflicto[]
   elegidas: Record<string, string>
   onElegir: (e: Record<string, string>) => void
   revisar: Map<string, DecisionARevisar>
+  geometrias: Map<string, number>
 }) {
   const [cuantos, setCuantos] = useState(POR_GRUPO)
   const faltan = sinDecidir(conflictos, elegidas)
@@ -62,10 +68,14 @@ function Grupo({
             const k = clave(x.id, x.campo)
             const elegido = elegidas[k]
             const previa = revisar.get(k)
+            const nGeo = geometrias.get(x.id)
             return (
               <li key={k} className="rounded-control bg-panel-sunken px-2 py-1.5">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="num text-caption font-semibold">{x.id}</span>
+                  {nGeo !== undefined && (
+                    <span className="text-caption text-ink-secondary">Este ID tiene {fmt(nGeo)} geometrías: todas recibirán el mismo valor.</span>
+                  )}
                   {previa && (
                     <span className="inline-flex items-center gap-1 text-caption text-status-over">
                       <Icon name="alert" size={12} /> Decisión anterior «{previa.decision.valor}», revisar
@@ -110,6 +120,7 @@ export function PasoConflictos({
   elegidas,
   onElegir,
   revisar,
+  geometrias,
 }: {
   conflictos: Conflicto[]
   elegidas: Record<string, string>
@@ -117,6 +128,8 @@ export function PasoConflictos({
   onElegir: (e: Record<string, string>) => void
   /** Decisiones de la liga anterior que ya no aplican tal cual. */
   revisar: DecisionARevisar[]
+  /** IDs repetidos en el modelo → cuántas geometrías tienen. */
+  geometrias: Map<string, number>
 }) {
   const faltan = sinDecidir(conflictos, elegidas)
   const porClave = new Map(revisar.filter((r) => r.motivo === 'sinOpcion').map((r) => [clave(r.decision.id, r.decision.campo), r]))
@@ -162,7 +175,7 @@ export function PasoConflictos({
           </div>
           <div className="space-y-2">
             {agruparPorCampo(conflictos).map((g) => (
-              <Grupo key={g.campo} campo={g.campo} conflictos={g.conflictos} elegidas={elegidas} onElegir={onElegir} revisar={porClave} />
+              <Grupo key={g.campo} campo={g.campo} conflictos={g.conflictos} elegidas={elegidas} onElegir={onElegir} revisar={porClave} geometrias={geometrias} />
             ))}
           </div>
         </>

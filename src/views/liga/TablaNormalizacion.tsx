@@ -1,10 +1,34 @@
 // Tabla de normalización de la llave: «valor del Excel → valor del modelo». La app la propone y aquí se corrige:
 // editar el destino, quitar un par o agregar uno.
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { BOTON_SECUNDARIO } from '../Dialogo.tsx'
 import { Icon } from '../controls.tsx'
 
 export const CAMPO = 'min-w-0 rounded-control border border-separator bg-panel px-2 py-1 text-label'
+
+/** El destino de un par: se edita aquí y se guarda al salir o con Enter. Vacío no se acepta: regresa al anterior. */
+function CeldaDestino({ origen, valor, lista, onGuardar }: { origen: string; valor: string; lista: string; onGuardar: (v: string) => void }) {
+  const [v, setV] = useState(valor)
+  useEffect(() => setV(valor), [valor])
+  const guardar = () => {
+    const t = v.trim()
+    if (!t) setV(valor)
+    else if (t !== valor) onGuardar(t)
+  }
+  return (
+    <input
+      value={v}
+      list={lista}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={guardar}
+      onKeyDown={(e) => e.key === 'Enter' && guardar()}
+      aria-label={`Valor del modelo para «${origen}»`}
+      aria-invalid={!v.trim()}
+      title={!v.trim() ? 'El valor del modelo no puede quedar vacío: para quitar el par usa la X' : undefined}
+      className={`${CAMPO} num w-full py-0.5 ${!v.trim() ? 'border-status-over' : ''}`}
+    />
+  )
+}
 
 export function TablaNormalizacion({
   pares,
@@ -55,13 +79,7 @@ export function TablaNormalizacion({
                 <tr key={k} className="border-t border-separator">
                   <td className="num px-2 py-1">{k}</td>
                   <td className="px-2 py-0.5">
-                    <input
-                      value={v}
-                      list={lista}
-                      onChange={(e) => cambiar(k, e.target.value)}
-                      aria-label={`Valor del modelo para «${k}»`}
-                      className={`${CAMPO} num w-full py-0.5`}
-                    />
+                    <CeldaDestino origen={k} valor={v} lista={lista} onGuardar={(x) => cambiar(k, x)} />
                   </td>
                   <td className="px-1">
                     <button onClick={() => quitar(k)} className="pressable rounded-control p-1 hover:bg-hover" aria-label={`Quitar «${k}»`} title="Quitar">

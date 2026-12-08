@@ -22,11 +22,10 @@ import { Asistente } from './views/liga/Asistente.tsx'
 import { AvisoLigas } from './views/liga/AvisoLigas.tsx'
 import { BarButton, Icon, Segmented } from './views/controls.tsx'
 import { useTema } from './views/theme.ts'
+import { atajoHistorial, enCampoTexto } from './views/atajos.ts'
 
 let devAbierta = false
 
-/** Campos donde Ctrl+Z es del texto, no del proyecto (las casillas no cuentan). */
-const CAMPO_TEXTO = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]'
 
 export function App() {
   const vista = useComputeVista()
@@ -54,17 +53,12 @@ export function App() {
     // Deshacer / rehacer del proyecto: Ctrl+Z (Cmd+Z en Mac), Ctrl+Y o Ctrl+Shift+Z. No se meten con el texto
     // que se está escribiendo, ni con el asistente abierto (que maneja su propio Ctrl+Z).
     const historial = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const k = e.key.toLowerCase()
-      const deshacer = k === 'z' && !e.shiftKey
-      const rehacer = k === 'y' || (k === 'z' && e.shiftKey)
-      if (!deshacer && !rehacer) return
+      const atajo = atajoHistorial(e)
+      if (!atajo) return
       const s = useProyecto.getState()
-      if (s.asistenteAbierto) return
-      const el = document.activeElement
-      if (el instanceof HTMLElement && (el.matches(CAMPO_TEXTO) || el.isContentEditable)) return
+      if (s.asistenteAbierto || enCampoTexto()) return
       e.preventDefault()
-      if (deshacer) s.deshacer()
+      if (atajo === 'deshacer') s.deshacer()
       else s.rehacer()
     }
     window.addEventListener('keydown', esc)

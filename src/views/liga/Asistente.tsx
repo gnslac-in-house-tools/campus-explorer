@@ -10,7 +10,8 @@ import { normalizar, proponerNormalizacion } from '../../engine/datos/normalizar
 import { valoresDistintos, vistaDe, type Vista } from '../../engine/datos/recetas.ts'
 import { aplicarLigas, espaciosDeLiga } from '../../engine/datos/capas.ts'
 import { fmt } from '../../engine/format.ts'
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO, useEscape } from '../Dialogo.tsx'
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, Confirmar, useEscape } from '../Dialogo.tsx'
+import { atajoHistorial, enCampoTexto } from '../atajos.ts'
 import { Icon } from '../controls.tsx'
 import { useEncuadre } from '../scene/Viewport3D.tsx'
 import {
@@ -40,8 +41,6 @@ function guardarAutor(a: string) {
   }
 }
 
-/** Campos donde Ctrl+Z es del texto, no del asistente. */
-const CAMPO_TEXTO = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]'
 
 const PASOS = ['Llaves', 'Vista previa', 'Conflictos', 'Aprobar'] as const
 
@@ -131,6 +130,16 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
   const repaso = useMemo(() => repasarDecisiones(previa?.decisiones ?? [], conflictos), [previa, conflictos])
   const elegidas = useMemo(() => ({ ...repaso.vigentes, ...elegidasUsuario }), [repaso, elegidasUsuario])
   const faltan = sinDecidir(conflictos, elegidas)
+  // IDs repetidos en el modelo → cuántas geometrías tiene cada uno (para la nota de sus conflictos)
+  const geometriasDuplicadas = useMemo(() => {
+    const dup = new Set(resultado?.duplicadosModelo ?? [])
+    const m = new Map<string, number>()
+    for (const e of espacios ?? []) {
+      const id = e.id.trim()
+      if (dup.has(id)) m.set(id, (m.get(id) ?? 0) + 1)
+    }
+    return m
+  }, [resultado, espacios])
 
   // resultado con las decisiones (para el resumen del paso 4)
   const final = useMemo(() => {
@@ -166,20 +175,24 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
   }, [enVistaPrevia, resultado, set])
 
   const cerrar = () => set({ asistente: null, resaltado: null })
-  useEscape(cerrar)
+  // algo elegido en el asistente: Cancelar / Escape preguntan antes de descartarlo
+  const tocado =
+    Object.keys(elegidasUsuario).length > 0 ||
+    capa !== (previa?.capa ?? capas[0]?.id ?? '') ||
+    JSON.stringify(roles) !== JSON.stringify(inicial.roles) ||
+    JSON.stringify(normalizacion) !== JSON.stringify(inicial.normalizacion)
+  const [descartando, setDescartando] = useState(false)
+  const cancelar = () => (tocado ? setDescartando(true) : cerrar())
+  // con la confirmación abierta, Escape es de ella
+  useEscape(cancelar, !descartando)
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const k = e.key.toLowerCase()
-      const deshacer = k === 'z' && !e.shiftKey
-      const rehacer = k === 'y' || (k === 'z' && e.shiftKey)
-      if (!deshacer && !rehacer) return
-      const el = document.activeElement
-      if (el instanceof HTMLElement && (el.matches(CAMPO_TEXTO) || el.isContentEditable)) return
+      const atajo = atajoHistorial(e)
+      if (!atajo || enCampoTexto()) return
       e.preventDefault()
       // Ctrl+Y no hace nada dentro del asistente
-      if (deshacer) setPaso((x) => Math.max(1, x - 1))
+      if (atajo === 'deshacer') setPaso((x) => Math.max(1, x - 1))
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -188,6 +201,13 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
   const nombreCapa = p.capas.find((c) => c.id === capa)?.nombre ?? capa
   const puedeSeguir =
     paso === 1 ? !!vista && !!espacios && !!roles.id && !!capa : paso === 2 ? !!resultado : paso === 3 ? !!resultado : false
+  const motivoNoAprobar = !huellaModelo
+    ? 'Falta leer el modelo'
+    : faltan
+      ? 'Decide todos los conflictos en el paso 3'
+      : !autor.trim()
+        ? 'Escribe tu nombre'
+        : null
   const puedeAprobar = !!vista && !!espacios && !!huellaModelo && !!resultado && faltan === 0 && autor.trim() !== '' && !!sub
 
   const aprobar = () => {
@@ -214,7 +234,7 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
       <header className="shrink-0 border-b border-separator px-panel-pad py-3">
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 flex-1 truncate text-headline">Ligar «{sub?.nombre ?? '—'}»</h2>
-          <button onClick={cerrar} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cancelar (Escape)" title="Cancelar (Escape): no cambia nada">
+          <button onClick={cancelar} className="pressable rounded-control p-1.5 hover:bg-hover" aria-label="Cancelar (Escape)" title="Cancelar (Escape): no cambia nada">
             <Icon name="close" />
           </button>
         </div>
@@ -264,7 +284,13 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
         ) : !resultado ? null : paso === 2 ? (
           <PasoVistaPrevia resultado={resultado} espacios={porGuid} onVer={ver} />
         ) : paso === 3 ? (
-          <PasoConflictos conflictos={conflictos} elegidas={elegidas} onElegir={(e) => setElegidas((x) => ({ ...x, ...e }))} revisar={repaso.revisar} />
+          <PasoConflictos
+            conflictos={conflictos}
+            elegidas={elegidas}
+            onElegir={(e) => setElegidas((x) => ({ ...x, ...e }))}
+            revisar={repaso.revisar}
+            geometrias={geometriasDuplicadas}
+          />
         ) : (
           <div className="space-y-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-label">
@@ -315,13 +341,18 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
                 </p>
               )}
             </section>
+            {!huellaModelo && (
+              <p role="alert" className="text-caption text-status-over">
+                Falta leer el modelo: sin él no se puede saber después si la liga quedó desactualizada.
+              </p>
+            )}
             <p className="text-caption text-ink-secondary">Al aprobar, el tablero usa estos valores. Se puede deshacer con Ctrl+Z al cerrar el asistente.</p>
           </div>
         )}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-separator px-panel-pad py-3">
-        <button onClick={cerrar} className={BOTON_SECUNDARIO}>
+        <button onClick={cancelar} className={BOTON_SECUNDARIO}>
           Cancelar
         </button>
         <span className="ml-auto" />
@@ -339,12 +370,21 @@ function AsistenteAbierto({ subrama, ligaId }: { subrama: string; ligaId: string
             onClick={aprobar}
             disabled={!puedeAprobar}
             className={BOTON_PRIMARIO}
-            title={faltan ? 'Decide todos los conflictos en el paso 3' : !autor.trim() ? 'Escribe tu nombre' : undefined}
+            title={motivoNoAprobar ?? undefined}
           >
             {faltan ? `Faltan ${fmt(faltan)} ${faltan === 1 ? 'conflicto' : 'conflictos'} por decidir` : 'Aprobar'}
           </button>
         )}
       </footer>
+      {descartando && (
+        <Confirmar
+          titulo="¿Descartar la liga?"
+          texto={<p>Se pierde lo que elegiste en el asistente (roles, normalización o conflictos). El proyecto no cambia.</p>}
+          confirmar="Descartar"
+          onSi={cerrar}
+          onNo={() => setDescartando(false)}
+        />
+      )}
     </aside>
   )
 }

@@ -3,7 +3,7 @@ import { CATEGORIAS, ordenEdificios } from '../engine/params.ts'
 import { estadoPpp } from '../engine/metrics.ts'
 import type { Params } from '../engine/params.ts'
 import type { Person, Space } from '../engine/types.ts'
-import type { ColorBy } from '../state/store.ts'
+import type { ColorBy, Resaltado } from '../state/store.ts'
 
 const CAT_VAR: Record<string, string> = {
   'Trabajo individual': '--cat-1',
@@ -59,6 +59,18 @@ export interface Esquema {
   /** aclaración al pie de la leyenda */
   nota?: string
 }
+
+/** Vista previa del asistente de liga: los mismos colores en el 3D, la planta, la leyenda y los conteos. */
+export const COLOR_LIGADO = 'var(--status-within)'
+export const COLOR_SIN_FILA = 'var(--status-over)'
+export const COLOR_FUERA = 'var(--ink-tertiary)'
+export const LEYENDA_RESALTADO: Leyenda[] = [
+  { clave: 'ligado', etiqueta: 'Ligado', color: COLOR_LIGADO },
+  { clave: 'sinFila', etiqueta: 'Sin fila', color: COLOR_SIN_FILA },
+  { clave: 'fuera', etiqueta: 'Fuera de la liga', color: COLOR_FUERA },
+]
+export const colorResaltado = (r: Resaltado, guid: string): string =>
+  r.ligados.has(guid) ? COLOR_LIGADO : r.sinFila.has(guid) ? COLOR_SIN_FILA : COLOR_FUERA
 
 const ESPECIALES = new Set(['Por validar', 'No aplica', 'Compartido'])
 

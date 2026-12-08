@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { edificioFoco, useApp } from '../../state/store.ts'
 import { useVista, useVrFoco } from '../../state/derived.ts'
-import { cssColor, edificioVar, esquema, nombreEdificio } from '../colors.ts'
+import { colorResaltado, cssColor, edificioVar, esquema, nombreEdificio } from '../colors.ts'
 import { contornoEspacio, envolvente, extraSep, lineaCerrada, lineasContexto, lineasPlantas, mallaEspacios, zDe } from './geometry3d.ts'
 import { useTema } from '../theme.ts'
 import { useMulti } from '../../state/multiEdificio.ts'
@@ -101,9 +101,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
       (s) => {
         // aislado: los espacios de los demás edificios no se dibujan
         // vista previa del asistente de liga: verde ligado, rojo sin fila, gris el resto
-        const base = c(
-          resaltado ? (resaltado.ligados.has(s.guid) ? 'var(--st-good)' : resaltado.sinFila.has(s.guid) ? 'var(--st-crit)' : 'var(--ink-tertiary)') : esq.color(s),
-        )
+        const base = c(resaltado ? colorResaltado(resaltado, s.guid) : esq.color(s))
         if (pendientes.includes(s.edificio)) return base
         if (tecla && (focos.length || pendientes.length) && !focos.includes(s.edificio)) return base.clone().lerp(fondo, 0.94)
         if (focos.length && !focos.includes(s.edificio)) return null

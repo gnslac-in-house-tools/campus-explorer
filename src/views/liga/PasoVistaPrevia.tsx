@@ -5,12 +5,13 @@ import type { EspacioLiga, ResultadoId } from '../../engine/datos/ligaId.ts'
 import { fmt } from '../../engine/format.ts'
 import { Segmented } from '../controls.tsx'
 import { CAMPO } from './TablaNormalizacion.tsx'
+import { COLOR_LIGADO, COLOR_SIN_FILA, LEYENDA_RESALTADO } from '../colors.ts'
 
 type Pestaña = 'sinFila' | 'sinGeometria' | 'duplicados'
 const MAXIMO = 200
 
 function Conteo({ n, texto, tono }: { n: number; texto: string; tono?: 'ok' | 'mal' | 'aviso' }) {
-  const color = tono === 'ok' ? 'var(--status-within)' : tono === 'mal' ? 'var(--status-over)' : tono === 'aviso' ? 'var(--earth)' : undefined
+  const color = tono === 'ok' ? COLOR_LIGADO : tono === 'mal' ? COLOR_SIN_FILA : tono === 'aviso' ? 'var(--earth)' : undefined
   return (
     <div className="rounded-control bg-panel-sunken px-3 py-2">
       <div className="num text-headline" style={{ color }}>
@@ -70,9 +71,9 @@ export function PasoVistaPrevia({
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption" aria-label="Colores del visor">
-        <Muestra color="var(--st-good)" texto="Ligado" />
-        <Muestra color="var(--st-crit)" texto="Sin fila" />
-        <Muestra color="var(--ink-tertiary)" texto="Fuera de la liga" />
+        {LEYENDA_RESALTADO.map((l) => (
+          <Muestra key={l.clave} color={l.color} texto={l.etiqueta} />
+        ))}
       </div>
 
       <section className="space-y-2">

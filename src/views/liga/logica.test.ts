@@ -5,7 +5,7 @@ import type { Vista } from '../../engine/datos/recetas.ts'
 import { huella } from '../../engine/datos/tabla.ts'
 import {
   agruparPorCampo, aprobarEnProyecto, asignarRol, clave, decisionesDe, ligaAprobada, ligaBorrador, proponerRoles,
-  repasarDecisiones, sinDecidir, textoCambioExcel,
+  limpiarNormalizacion, repasarDecisiones, sinDecidir, textoCambioExcel,
 } from './logica.ts'
 
 const conflictos: Conflicto[] = [
@@ -34,6 +34,11 @@ describe('ligaBorrador', () => {
     expect(l.llaves).toEqual([{ columna: 'Clave', propiedad: 'ID', normalizacion: { '3': 'N3' } }])
     expect(l.aprobada).toBeNull()
     expect(l.id).toMatch(/^liga-/)
+  })
+  it('descarta pares de normalización con origen o destino vacío', () => {
+    const l = ligaBorrador(null, { subrama: 's', capa: 'espacios', roles: { id: 'ID' }, normalizacion: { '3': 'N3', '4': '  ', ' ': 'N5' }, decisiones: [] })
+    expect(l.llaves[0].normalizacion).toEqual({ '3': 'N3' })
+    expect(limpiarNormalizacion({ a: ' b ', c: '' })).toEqual({ a: 'b' })
   })
   it('conserva el id de la liga que se revisa', () => {
     const previa = ligaBorrador(null, { subrama: 's', capa: 'espacios', roles: { id: 'ID' }, normalizacion: {}, decisiones: [] })

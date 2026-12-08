@@ -41,6 +41,13 @@ export interface Borrador {
   decisiones: Decision[]
 }
 
+/** La normalización sin pares de origen o destino vacío (recortados). */
+export function limpiarNormalizacion(n: Record<string, string>): Record<string, string> {
+  const r: Record<string, string> = {}
+  for (const [k, v] of Object.entries(n)) if (k.trim() && v.trim()) r[k.trim()] = v.trim()
+  return r
+}
+
 /**
  * La liga por ID que arma el asistente (sin aprobar). La columna con rol `id` es la llave. `previa`: la liga que se
  * revisa (o solo el id ya elegido para una nueva, para que no cambie entre cálculos); null = id nuevo.
@@ -51,7 +58,7 @@ export function ligaBorrador(previa: (Pick<Liga, 'id'> & Partial<Pick<Liga, 'mul
     subrama: b.subrama,
     capa: b.capa,
     tipo: 'id',
-    llaves: b.roles.id ? [{ columna: b.roles.id, propiedad: 'ID', normalizacion: b.normalizacion }] : [],
+    llaves: b.roles.id ? [{ columna: b.roles.id, propiedad: 'ID', normalizacion: limpiarNormalizacion(b.normalizacion) }] : [],
     llaveGranular: null,
     roles: b.roles,
     valorFlotante: null,

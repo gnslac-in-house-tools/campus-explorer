@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { edificioFoco, useApp } from '../../state/store.ts'
 import { useVista, useVrFoco } from '../../state/derived.ts'
 import { ordenEdificios } from '../../engine/params.ts'
-import { edificioVar, esquema, nombreEdificio } from '../colors.ts'
+import { colorResaltado, edificioVar, esquema, nombreEdificio } from '../colors.ts'
 import { Segmented } from '../controls.tsx'
 import { fmt } from '../../engine/format.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from '../../engine/geometry.ts'
@@ -156,8 +156,7 @@ export function Plan2D() {
   const esq = useMemo(() => esquema(colorBy, pr.spaces, pr.people, params, vrFoco), [colorBy, pr, params, vrFoco])
   // vista previa del asistente de liga: verde ligado, rojo sin fila, gris el resto
   const resaltado = useApp((s) => s.resaltado)
-  const colorDe = (s: Space): string =>
-    resaltado ? (resaltado.ligados.has(s.guid) ? 'var(--st-good)' : resaltado.sinFila.has(s.guid) ? 'var(--st-crit)' : 'var(--ink-tertiary)') : esq.color(s)
+  const colorDe = (s: Space): string => (resaltado ? colorResaltado(resaltado, s.guid) : esq.color(s))
   const porColor = colorBy === 'edificio'
   // el plano de conjunto (vialidades, banquetas, edificios vecinos…), en trazos ya armados
   const trazosContexto = useMemo(
