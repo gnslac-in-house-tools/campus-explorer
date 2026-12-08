@@ -105,8 +105,11 @@ export function Stats() {
 
   const total = marcas.reduce((t, m) => ({ area: t.area + m.n.area, personas: t.personas + m.n.personas, puestos: t.puestos + m.n.puestos }), { area: 0, personas: 0, puestos: 0 })
 
+  /** Lo marca `elegir`: el clic que sube hasta la sección ya eligió un elemento (no fue en un lugar vacío). */
+  const clicEnMarca = useRef(false)
   /** Clic en un elemento: un padre → entrar (o, con Ctrl/⌘, sumarlo al filtro); un hijo → elegirlo o quitarlo. */
   const elegir = (m: Marca, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => {
+    clicEnMarca.current = true
     const multi = !!(e?.ctrlKey || e?.metaKey || e?.shiftKey)
     const n = m.n
     if (st.dim === 'edificio') {
@@ -138,6 +141,14 @@ export function Stats() {
     } else set({ filtros: { ...f, [pk]: [], [hk]: [] } })
     if (st.expandir) setStats({ expandir: false })
   }
+  // clic en un lugar vacío de Stats (no en un elemento, fila ni control): vuelve a todo, sin aislar nada
+  const vacio = (e: RMouseEvent) => {
+    const marca = clicEnMarca.current
+    clicEnMarca.current = false
+    if (marca || !hayFiltro) return
+    if ((e.target as HTMLElement).closest('button, a, input, select, label, [role="radio"], [role="button"], [role="tab"]')) return
+    subir()
+  }
   const hayFiltro = st.dim === 'edificio' ? f.edificio.length + f.nivel.length > 0 : f[pk].length + f[hk].length > 0
 
   const [tip, setTip] = useState<{ m: Marca; x: number; y: number } | null>(null)
@@ -151,7 +162,7 @@ export function Stats() {
   const nivelTxt = nivel === 1 ? dim.hijo : nivel === 'todo' ? `${dim.padre} › ${dim.hijo}` : dim.padre
 
   return (
-    <section aria-labelledby="h-stats" className="border-b border-separator px-panel-pad py-4">
+    <section aria-labelledby="h-stats" className="border-b border-separator px-panel-pad py-4" onClick={vacio}>
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="h-stats" className="eyebrow">
           Stats

@@ -1,6 +1,6 @@
 // Franja de KPIs en dos filas: la del modelo (m², puestos, densidades, colaboración, socialización y datos
 // verificados, con acento amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
-// flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que el botón + / − junto a «Colaboradores» expande.
+// flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que la flechita junto a «Colaboradores» expande.
 // Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Al pasar el puntero (o al dar clic, en
 // pantallas táctiles) sobre una cifra se abre un panel con de dónde sale: su fórmula y la cuenta. Se cierra al alejarse.
 import { useEffect, useRef, useState } from 'react'
@@ -103,7 +103,7 @@ function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acen
   )
 }
 
-/** + / − junto a «Colaboradores»: expande o compacta esa fila. */
+/** Flechita junto a «Colaboradores»: expande o compacta esa fila (gira hacia arriba al expandir). */
 function BotonColaboradores() {
   const mas = useApp((s) => s.masKpis)
   const set = useApp((s) => s.set)
@@ -115,9 +115,11 @@ function BotonColaboradores() {
       aria-controls="kpis-colaboradores"
       aria-label={texto}
       title={texto}
-      className="pressable ml-auto grid h-[22px] w-[22px] shrink-0 place-items-center rounded-pill border border-separator text-ink-secondary hover:bg-hover hover:text-ink"
+      className="pressable ml-auto grid h-[24px] w-[24px] shrink-0 place-items-center rounded-control text-ink-secondary hover:bg-hover hover:text-ink"
     >
-      <Icon name={mas ? 'minus' : 'plus'} size={12} />
+      <span className={`grid place-items-center transition-transform ${mas ? 'rotate-180' : ''}`}>
+        <Icon name="chevron" size={14} />
+      </span>
     </button>
   )
 }

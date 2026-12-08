@@ -1,11 +1,10 @@
-// Calculadora: todas las reglas que mueven los KPIs, editables, con cada fórmula escrita y sustituida con los valores
-// de la vista. Los cambios se guardan en el archivo de proyecto de la carpeta (y se deshacen con Ctrl+Z);
+// Calculadora: todas las reglas que mueven los KPIs, editables. (La fórmula de cada KPI, escrita y sustituida con los
+// valores de la vista, se ve al pasar el puntero sobre su cifra en la franja de KPIs.) Los cambios se guardan en el archivo de proyecto de la carpeta (y se deshacen con Ctrl+Z);
 // «Restablecer» vuelve a los valores por defecto. Se abre como ventana emergente con fondo oscuro.
 import { useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
-import { KPIS_PRINCIPALES, KPIS_SECUNDARIOS } from '../../engine/metrics.ts'
 import { CATEGORIAS, type Referencia } from '../../engine/params.ts'
 import type { ReglaPuesto } from '../../engine/types.ts'
 import { fmt } from '../../engine/format.ts'
@@ -47,7 +46,7 @@ export function Calculadora() {
           <div>
             <h2 className="text-headline">Calculadora</h2>
             <p className="text-caption text-ink-secondary">
-              Cada KPI con su fórmula y los valores de la vista. Cambia un parámetro y todo se recalcula.
+              Las reglas que mueven los KPIs (su fórmula se ve al pasar el puntero sobre cada cifra). Cambia un parámetro y todo se recalcula.
               {escribible
                 ? ' Tus cambios se guardan en el archivo de proyecto de la carpeta; Ctrl+Z los deshace.'
                 : ' La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan.'}
@@ -63,7 +62,6 @@ export function Calculadora() {
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Formulas />
           <Categorias />
           <Puestos />
           <Umbrales />
@@ -83,35 +81,6 @@ function Bloque({ titulo, children, nota }: { titulo: string; children: ReactNod
       {nota && <p className="mb-3 text-caption text-ink-secondary">{nota}</p>}
       {children}
     </section>
-  )
-}
-
-/* ---------------- KPIs y fórmulas ---------------- */
-
-function Formulas() {
-  const { kpis } = useVista()
-  return (
-    <Bloque titulo="KPIs y fórmulas">
-      <ul className="divide-y divide-separator">
-        {[...KPIS_PRINCIPALES, ...KPIS_SECUNDARIOS].map((id) => {
-          const k = kpis[id]
-          return (
-            <li key={id} id={`kpi-${id}`} className="grid grid-cols-1 gap-1 py-2.5 target:bg-hover sm:grid-cols-[11rem_1fr] sm:gap-3">
-              <div>
-                <div className="text-label font-semibold">{k.label}</div>
-                <div className="num text-headline">
-                  {k.display} <span className="text-caption font-normal text-ink-secondary">{k.unit}</span>
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-caption">{k.formula}</div>
-                <div className="formula mt-1 break-words rounded-control bg-panel-sunken px-2 py-1 text-ink-secondary">{k.sustitucion}</div>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </Bloque>
   )
 }
 

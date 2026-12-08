@@ -12,7 +12,7 @@ import { resumenNiveles, tablaEmpleados, textoPorPuesto, type TotalesEmpleados }
 import { fuentesDeConteo, resultadoDeConteo } from '../../engine/datos/personas.ts'
 import type { MotivoFalta } from '../../engine/datos/ligaConteo.ts'
 import { nombreEdificio } from '../colors.ts'
-import { Section, Segmented } from '../controls.tsx'
+import { Icon, Section, Segmented } from '../controls.tsx'
 import { faltantesUnicos } from '../liga/logica.ts'
 import { TEXTO_MOTIVO } from '../liga/PasoVistaPrevia.tsx'
 import { CAMPO } from '../liga/TablaNormalizacion.tsx'
@@ -199,6 +199,7 @@ function Faltantes() {
     }
   }, [fuentes])
   const nombres = useMemo(() => new Map(p.subramas.map((s) => [s.id, s.nombre])), [p.subramas])
+  const [abierta, setAbierta] = useState(false)
   const filas = useMemo(() => {
     const t = q.trim().toLowerCase()
     return lista
@@ -208,9 +209,30 @@ function Faltantes() {
   }, [lista, motivo, q, texto, nombres])
 
   return (
-    <Section title="Filas sin nivel" aside={<span className="num text-caption text-ink-secondary">{fmt(lista.length)}</span>}>
-      {lista.length ? (
-        <div className="space-y-2">
+    <Section
+      title="Filas sin nivel"
+      aside={
+        <span className="flex items-center gap-2">
+          <span className="num text-caption text-ink-secondary">{fmt(lista.length)}</span>
+          {/* plegada por omisión: la flechita la despliega (gira hacia arriba al abrir) */}
+          <button
+            type="button"
+            onClick={() => setAbierta(!abierta)}
+            aria-expanded={abierta}
+            aria-controls="filas-sin-nivel"
+            aria-label={abierta ? 'Plegar las filas sin nivel' : 'Desplegar las filas sin nivel'}
+            title={abierta ? 'Plegar' : 'Desplegar'}
+            className="pressable grid h-[24px] w-[24px] shrink-0 place-items-center rounded-control text-ink-secondary hover:bg-hover hover:text-ink"
+          >
+            <span className={`grid place-items-center transition-transform ${abierta ? 'rotate-180' : ''}`}>
+              <Icon name="chevron" size={14} />
+            </span>
+          </button>
+        </span>
+      }
+    >
+      {!abierta ? null : lista.length ? (
+        <div id="filas-sin-nivel" className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <Segmented<MotivoFalta>
               label="Motivo"
