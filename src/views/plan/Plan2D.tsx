@@ -396,12 +396,7 @@ export function Plan2D() {
               {delNivel.length} espacios · {fmt(delNivel.reduce((t, s) => t + (s.cuentaArea ? s.area : 0), 0))} m² · {fmt(delNivel.reduce((t, s) => t + s.puestos, 0))} puestos
             </span>
           </div>
-        ) : (
-          <p className="text-caption text-ink-secondary">
-            Planta de conjunto · {edificios.length} edificios · toca uno para verlo solo; Shift + clic para juntar varios
-            {conPersonas && ' · elige un edificio para ver el total de personas de cada nivel'}
-          </p>
-        )}
+        ) : null}
         {bandas.map((r) => (
           <BandaNivel key={r.clave} r={r} />
         ))}

@@ -10,8 +10,18 @@ interface FileSystemHandle {
 
 interface DirectoryPickerOptions {
   mode?: 'read' | 'readwrite'
+  /** Recuerda la última carpeta por id. */
+  id?: string
+}
+
+interface OpenFilePickerOptions {
+  multiple?: boolean
+  id?: string
+  excludeAcceptAllOption?: boolean
+  types?: { description?: string; accept: Record<string, string[]> }[]
 }
 
 interface Window {
   showDirectoryPicker(options?: DirectoryPickerOptions): Promise<FileSystemDirectoryHandle>
+  showOpenFilePicker(options?: OpenFilePickerOptions): Promise<FileSystemFileHandle[]>
 }

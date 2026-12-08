@@ -30,9 +30,34 @@ export interface Liga {
   aprobada: Aprobacion<ResultadoId> | Aprobacion<ResultadoConteo> | null
 }
 
+/**
+ * Archivos de entrada que viven fuera de la carpeta del proyecto (en la red del equipo, por ejemplo): la ruta completa
+ * de cada uno. El navegador no abre una ruta escrita: la app la muestra y la copia para pegarla en el diálogo, y
+ * recuerda el archivo elegido. Las rutas viven aquí, en el archivo del equipo, nunca en el código.
+ */
+export type RolEntrada = 'modelo' | 'dataset' | 'distancias'
+export type Entradas = Partial<Record<RolEntrada, string>>
+
+/** `archivo` de una madre que no viene de un Excel sino del User Text del modelo (.3dm) abierto. */
+export const MADRE_MODELO = '@modelo'
+export const NOMBRE_MADRE_MODELO = 'Espacios del modelo (.3dm)'
+/** Cómo se llama en pantalla el archivo de una madre. */
+export const nombreArchivoMadre = (archivo: string): string => (archivo === MADRE_MODELO ? NOMBRE_MADRE_MODELO : archivo)
+
+/** El nombre del archivo al final de una ruta de Windows o de red (`\\servidor\x\y.3dm` → `y.3dm`), sin comillas. */
+export function nombreDeRuta(ruta: string): string {
+  const limpia = limpiarRuta(ruta).replace(/[\\/]+$/, '')
+  return limpia.split(/[\\/]/).pop() ?? ''
+}
+
+/** La ruta como se pega desde el Explorador («Copiar como ruta» la pone entre comillas). */
+export const limpiarRuta = (ruta: string): string => ruta.trim().replace(/^"+|"+$/g, '').trim()
+
 export interface Proyecto {
   version: 1
   modelo: { archivo: string; huella: string } | null
+  /** Opcional: los proyectos viejos no lo traen. */
+  entradas?: Entradas
   madres: Madre[]; ramas: Rama[]; subramas: Subrama[]; capas: Capa[]; ligas: Liga[]
   parametros: Params | null
   revision: { n: number; fecha: string; autor: string }

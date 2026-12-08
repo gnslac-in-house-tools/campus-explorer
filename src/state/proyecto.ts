@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import type { Carpeta } from '../io/carpeta.ts'
 import { cargarProyecto, guardarCopia, guardarProyecto } from '../io/proyectoArchivo.ts'
-import { proyectoVacio, type Proyecto } from '../engine/datos/proyecto.ts'
+import { MADRE_MODELO, proyectoVacio, type Proyecto } from '../engine/datos/proyecto.ts'
 import { leerTabla, type Tabla } from '../engine/datos/tabla.ts'
 import { deshacer, enTodos, hacer, historial, rehacer, type Historial } from '../engine/datos/historial.ts'
 import { autorGuardado } from './guardado.ts'
@@ -119,6 +119,8 @@ export const useProyecto = create<EstadoProyecto>()((set, get) => {
       const tablas: Record<string, Tabla> = {}
       const erroresTablas: Record<string, string> = {}
       for (const m of proyecto.madres) {
+        // la del User Text del modelo se arma cuando se lee el modelo (store.cargarDesdeCarpeta)
+        if (m.archivo === MADRE_MODELO) continue
         try {
           tablas[m.id] = leerTabla(await c.leer(m.archivo), m.hoja, m.filaEncabezados)
         } catch (e) {

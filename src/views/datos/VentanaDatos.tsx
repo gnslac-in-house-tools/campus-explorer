@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useApp, type NodoDatos } from '../../state/store.ts'
 import { useProyecto } from '../../state/proyecto.ts'
-import type { FiltroColumna, Proyecto, Subrama } from '../../engine/datos/proyecto.ts'
+import { nombreArchivoMadre, type FiltroColumna, type Proyecto, type Subrama } from '../../engine/datos/proyecto.ts'
 import { aplicarSubrama, valoresDistintos, vaciasPorColumna, vistaDe, type Vista } from '../../engine/datos/recetas.ts'
 import type { Tabla } from '../../engine/datos/tabla.ts'
 import { fmt } from '../../engine/format.ts'
@@ -78,7 +78,7 @@ function ContenidoMadre({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <Encabezado
-        titulo={`${m.archivo} · ${m.hoja}`}
+        titulo={`${nombreArchivoMadre(m.archivo)} · ${m.hoja}`}
         detalle={
           <>
             Madre (solo lectura) · encabezados en la fila {m.filaEncabezados} · {m.llaveFila ? `llave de fila «${m.llaveFila}»` : 'sin llave: número de fila'}

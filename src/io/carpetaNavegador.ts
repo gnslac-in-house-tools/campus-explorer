@@ -83,7 +83,7 @@ function carpetaDeHandle(dir: FileSystemDirectoryHandle, escribible: boolean): C
 /** Abre el selector nativo de carpetas (con escritura) y guarda el handle para la próxima visita. Requiere un gesto del usuario. */
 export async function abrirCarpeta(): Promise<Carpeta> {
   if (!hayAccesoCarpeta) throw new Error('Este navegador no permite elegir una carpeta con escritura')
-  const dir = await window.showDirectoryPicker({ mode: 'readwrite' })
+  const dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'campus-carpeta' })
   await guardarHandleCarpeta(dir)
   return carpetaDeHandle(dir, true)
 }

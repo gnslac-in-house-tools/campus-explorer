@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useProyecto } from '../../state/proyecto.ts'
 import { useApp, type NodoDatos } from '../../state/store.ts'
-import { nuevoId, type Liga, type Proyecto } from '../../engine/datos/proyecto.ts'
+import { nombreArchivoMadre, nuevoId, type Liga, type Proyecto } from '../../engine/datos/proyecto.ts'
 import { vistaDe } from '../../engine/datos/recetas.ts'
 import type { Tabla } from '../../engine/datos/tabla.ts'
 import { Icon } from '../controls.tsx'
@@ -206,7 +206,7 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
   const nombreDe = (n: NodoDatos): string => {
     if (n.tipo === 'madre') {
       const m = p.madres.find((x) => x.id === n.id)
-      return m ? `${m.archivo} · ${m.hoja}` : ''
+      return m ? `${nombreArchivoMadre(m.archivo)} · ${m.hoja}` : ''
     }
     if (n.tipo === 'rama') return p.ramas.find((x) => x.id === n.id)?.nombre ?? ''
     return p.subramas.find((x) => x.id === n.id)?.nombre ?? ''
@@ -272,7 +272,7 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                 activo={es('madre', m.id)}
                 onElegir={() => onElegir({ tipo: 'madre', id: m.id })}
                 icono={<Icon name="layers" size={14} />}
-                titulo={`${m.archivo} · ${m.hoja}`}
+                titulo={`${nombreArchivoMadre(m.archivo)} · ${m.hoja}`}
                 detalle={
                   errores[m.id] ? (
                     <span className="text-status-over">No se pudo leer: {errores[m.id]}</span>

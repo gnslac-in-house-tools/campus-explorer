@@ -69,14 +69,17 @@ const DB = 'campus'
 const STORE = 'archivos'
 // Versión 2: se agrega el almacén `carpeta` (el handle de la carpeta de datos). `archivos` se conserva tal cual.
 const STORE_CARPETA = 'carpeta'
+// Versión 3: el almacén `entradas` (el handle de cada archivo de entrada, con la ruta con que se eligió).
+const STORE_ENTRADAS = 'entradas'
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2)
+    const r = indexedDB.open(DB, 3)
     r.onupgradeneeded = () => {
       const db = r.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
       if (!db.objectStoreNames.contains(STORE_CARPETA)) db.createObjectStore(STORE_CARPETA)
+      if (!db.objectStoreNames.contains(STORE_ENTRADAS)) db.createObjectStore(STORE_ENTRADAS)
     }
     r.onsuccess = () => res(r.result)
     r.onerror = () => rej(r.error)
@@ -124,4 +127,46 @@ export async function handleCarpetaGuardado(): Promise<FileSystemDirectoryHandle
 export async function olvidarHandleCarpeta(): Promise<void> {
   if (!hayAlmacen) return
   await tx('readwrite', (s) => s.delete(CLAVE_CARPETA), STORE_CARPETA).catch(() => undefined)
+}
+
+// ── archivos de entrada (casilleros) ─────────────────────────────────────────────────────────────────────────
+// El archivo que se eligió para cada casillero y la ruta que tenía escrita en ese momento: si la ruta cambia, el
+// archivo recordado ya no vale y hay que elegirlo otra vez.
+export interface EntradaGuardada {
+  ruta: string
+  handle: FileSystemFileHandle
+}
+
+export async function guardarHandleEntrada(rol: string, e: EntradaGuardada): Promise<void> {
+  if (!hayAlmacen) return
+  await tx('readwrite', (s) => s.put(e, rol), STORE_ENTRADAS).catch(() => undefined)
+}
+
+export async function handleEntradaGuardado(rol: string): Promise<EntradaGuardada | null> {
+  if (!hayAlmacen) return null
+  try {
+    return (await tx<EntradaGuardada>('readonly', (s) => s.get(rol), STORE_ENTRADAS)) ?? null
+  } catch {
+    return null
+  }
+}
+
+// ── ruta de la carpeta del proyecto ──────────────────────────────────────────────────────────────────────────
+// Lo que se escribió en la bienvenida, para copiarlo al diálogo la próxima vez. Solo en este navegador.
+const LLAVE_RUTA_CARPETA = 'campus.rutaCarpeta'
+
+export function rutaCarpetaGuardada(): string {
+  try {
+    return localStorage.getItem(LLAVE_RUTA_CARPETA) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function guardarRutaCarpeta(r: string) {
+  try {
+    localStorage.setItem(LLAVE_RUTA_CARPETA, r)
+  } catch {
+    // sin almacenamiento: se escribe otra vez
+  }
 }

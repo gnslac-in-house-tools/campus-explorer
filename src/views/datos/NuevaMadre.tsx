@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useApp } from '../../state/store.ts'
 import { useProyecto } from '../../state/proyecto.ts'
 import { filasCrudas, hojasDe, huella, leerTabla, type Tabla } from '../../engine/datos/tabla.ts'
-import { nuevoId } from '../../engine/datos/proyecto.ts'
+import { MADRE_MODELO, nombreArchivoMadre, nuevoId } from '../../engine/datos/proyecto.ts'
+import { exportarUserText } from '../../io/exportarUserText.ts'
 import { fmt } from '../../engine/format.ts'
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO, Dialogo } from '../Dialogo.tsx'
 
@@ -44,7 +45,10 @@ function columnasUnicas(t: Tabla): Set<string> {
 export function NuevaMadre() {
   const abierta = useApp((s) => s.nuevaMadre)
   const cl = useApp((s) => s.clasificados)
-  const excels = cl?.excels ?? SIN_EXCEL
+  const modelo = useApp((s) => s.partes.modelo)
+  const soloExcel = cl?.excels ?? SIN_EXCEL
+  // el User Text del modelo abierto también sirve de madre, sin exportarlo a un archivo
+  const excels = useMemo(() => (modelo ? [MADRE_MODELO, ...soloExcel] : soloExcel), [modelo, soloExcel])
   const set = useApp((s) => s.set)
   const carpeta = useProyecto((s) => s.carpeta)
   const [archivo, setArchivo] = useState<string>('')
@@ -60,7 +64,7 @@ export function NuevaMadre() {
   useEffect(() => {
     if (!abierta) return
     setError(null)
-    setArchivo(excels.length === 1 ? excels[0] : '')
+    setArchivo(soloExcel.length === 1 ? soloExcel[0] : '')
     setFila(1)
     setLlave('')
   }, [abierta])
@@ -75,7 +79,7 @@ export function NuevaMadre() {
     setError(null)
     void (async () => {
       try {
-        const b = await carpeta.leer(archivo)
+        const b = archivo === MADRE_MODELO ? exportarUserText(useApp.getState().partes.modelo?.spaces ?? []) : await carpeta.leer(archivo)
         // leer las hojas parsea el libro: se deja pintar «Leyendo…» primero
         await new Promise((r) => setTimeout(r, 0))
         const hs = hojasDe(b)
@@ -141,7 +145,7 @@ export function NuevaMadre() {
     >
       <div className="space-y-4">
         <p className="text-caption text-ink-secondary">
-          La madre es una hoja de un Excel de la carpeta, tal cual: nunca se modifica. Sobre ella armas ramas (qué columnas) y sub-ramas (qué filas).
+          La madre es una hoja de un Excel de la carpeta (o el User Text del modelo), tal cual: nunca se modifica. Sobre ella armas ramas (qué columnas) y sub-ramas (qué filas).
         </p>
         <Paso n={1} titulo="Archivo">
           {excels.length ? (
@@ -149,14 +153,14 @@ export function NuevaMadre() {
               <option value="">Elige un archivo…</option>
               {excels.map((x) => (
                 <option key={x} value={x}>
-                  {x}
+                  {nombreArchivoMadre(x)}
                 </option>
               ))}
             </select>
           ) : (
             <p className="text-caption text-status-over">La carpeta no tiene archivos .xlsx.</p>
           )}
-          {leyendo && <p className="text-caption text-ink-secondary">Leyendo {archivo}…</p>}
+          {leyendo && <p className="text-caption text-ink-secondary">Leyendo {nombreArchivoMadre(archivo)}…</p>}
           {error && <p className="text-caption text-status-over">{error}</p>}
         </Paso>
         {hojas.length > 0 && (

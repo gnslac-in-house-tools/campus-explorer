@@ -8,7 +8,12 @@ import { readBases } from '../io/readDrawing.ts'
 import type { ArchivoContexto } from '../io/contexto.ts'
 import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
-import type { Proyecto } from '../engine/datos/proyecto.ts'
+import { MADRE_MODELO, limpiarRuta, type Entradas, type Proyecto, type RolEntrada } from '../engine/datos/proyecto.ts'
+import { ENTRADAS, carpetaConEntradas } from '../io/entradas.ts'
+import { resolverEntrada, type EstadoEntrada } from '../io/entradasNavegador.ts'
+import { cargarProyecto } from '../io/proyectoArchivo.ts'
+import { exportarUserText } from '../io/exportarUserText.ts'
+import { leerTabla } from '../engine/datos/tabla.ts'
 import { aplicarLigas, ligasDeCaracteristicas } from '../engine/datos/capas.ts'
 import { entradasDePersonas, mismasPersonas, personasDelProyecto } from '../engine/datos/personas.ts'
 import type { Tabla } from '../engine/datos/tabla.ts'
@@ -95,7 +100,47 @@ export interface Elegidos {
   bases: string[]
 }
 
+export type EstadosEntradas = Record<RolEntrada, EstadoEntrada>
+const SIN_ENTRADAS: EstadosEntradas = { modelo: { estado: 'sin-ruta' }, dataset: { estado: 'sin-ruta' }, distancias: { estado: 'sin-ruta' } }
+
+/** Las rutas sin comillas ni espacios, sin las vacías. */
+export function rutasLimpias(r: Entradas): Entradas {
+  const out: Entradas = {}
+  for (const d of ENTRADAS) {
+    const v = limpiarRuta(r[d.rol] ?? '')
+    if (v) out[d.rol] = v
+  }
+  return out
+}
+const mismasRutas = (a: Entradas, b: Entradas) => ENTRADAS.every((d) => (a[d.rol] ?? '') === (b[d.rol] ?? ''))
+
+/** El estado de un casillero sin clic: en desarrollo, Vite lee la ruta; en el navegador, el archivo recordado. */
+export async function resolverCasillero(base: Carpeta, rol: RolEntrada, ruta: string): Promise<EstadoEntrada> {
+  const r = limpiarRuta(ruta)
+  if (!r) return { estado: 'sin-ruta' }
+  if (base.abrirRuta) {
+    try {
+      const archivo = await base.abrirRuta(r)
+      return archivo ? { estado: 'ok', archivo } : { estado: 'error', mensaje: 'No se encontró el archivo en esa ruta.' }
+    } catch (e) {
+      return { estado: 'error', mensaje: mensaje(e) }
+    }
+  }
+  return resolverEntrada(rol, r)
+}
+
 interface State {
+  /** La carpeta del proyecto tal cual se eligió (sin los archivos de entrada). */
+  carpetaBase: Carpeta | null
+  /** Rutas de los casilleros mientras se editan (se guardan en el proyecto al continuar). */
+  rutas: Entradas
+  entradas: EstadosEntradas
+  /** Panel de archivos de entrada (casilleros). */
+  panelEntradas: boolean
+  /** Cuántos .3dm trae la carpeta del proyecto (sin casilleros): sin ninguno, el casillero del modelo es obligatorio. */
+  modelosCarpeta: number
+  /** La carpeta del proyecto ya trae el archivo de proyecto. */
+  hayProyecto: boolean
   partes: Partes
   /** Lo que se leyó de la carpeta, sin capas. */
   dataSinCapas: Dataset | null
@@ -148,8 +193,13 @@ interface State {
   /** Vista previa del asistente en el 3D y la planta (o null: colores normales). */
   resaltado: Resaltado | null
 
-  /** Abre una carpeta: el archivo de proyecto, qué modelo usar, la tabla madre si falta, y lee el modelo. */
+  /**
+   * Abre una carpeta: el archivo de proyecto y sus archivos de entrada (si falta alguno, abre el panel de casilleros y
+   * espera), qué modelo usar, la tabla madre si falta, y lee el modelo.
+   */
   usarCarpeta: (c: Carpeta) => Promise<void>
+  /** «Continuar» del panel de casilleros: guarda las rutas en el proyecto y abre la carpeta con los conectados. */
+  continuarEntradas: () => Promise<void>
   /** Respuesta a «¿qué modelo?» cuando hay varios. */
   elegirModelo: (archivo: string) => Promise<void>
   /** Lee el .3dm, plantas.json, contexto.json y las bases, y arma `data`. */
@@ -202,8 +252,57 @@ export const useApp = create<State>((set, get) => {
     await get().cargarDesdeCarpeta(c, { modelo, bases: cl.bases })
   }
 
+  /** La carpeta del proyecto con los archivos de entrada conectados: el proyecto, qué modelo y la lectura. */
+  async function abrirCompuesta(base: Carpeta, gen: number) {
+    const { entradas, rutas } = get()
+    const externos = ENTRADAS.flatMap((d) => {
+      const e = entradas[d.rol]
+      return d.enCarpeta && e.estado === 'ok' ? [e.archivo] : []
+    })
+    const c = carpetaConEntradas(base, externos)
+    // lanza si el archivo de proyecto está dañado: no se toca, solo se avisa
+    await useProyecto.getState().abrir(c)
+    const cl = clasificar((await c.listar()).map((a) => a.nombre))
+    if (gen !== generacion) return
+    // las rutas nuevas o editadas van al proyecto (es un cambio real: se guarda y se puede deshacer)
+    const pr = useProyecto.getState()
+    const limpias = rutasLimpias(rutas)
+    if (!mismasRutas(limpias, pr.h.presente.entradas ?? {})) pr.cambiar((p) => ({ ...p, entradas: limpias }), 'Archivos de entrada')
+    set({
+      abriendo: false,
+      panelEntradas: false,
+      clasificados: cl,
+      partes: {},
+      dataSinCapas: null,
+      data: null,
+      huellaModelo: null,
+      asistente: null,
+      resaltado: null,
+      carga: null,
+      preguntaModelo: null,
+      nuevaMadre: false,
+      nodoDatos: null,
+      seleccion: null,
+    })
+    // el modelo del casillero manda; si no hay, el que guardó el proyecto o el único de la carpeta
+    const delCasillero = entradas.modelo.estado === 'ok' ? entradas.modelo.archivo.nombre : null
+    const guardado = delCasillero ?? useProyecto.getState().h.presente.modelo?.archivo ?? null
+    const modelo = modeloAUsar(cl.modelos, guardado)
+    if (!modelo && cl.modelos.length > 1) {
+      set({ preguntaModelo: cl.modelos })
+      return
+    }
+    await continuar(c, cl, modelo)
+  }
+
   const v = vistaGuardada<State>()
   return {
+    carpetaBase: null,
+    rutas: {},
+    entradas: SIN_ENTRADAS,
+    panelEntradas: false,
+    modelosCarpeta: 0,
+    hayProyecto: false,
     partes: {},
     dataSinCapas: null,
     data: null,
@@ -240,36 +339,37 @@ export const useApp = create<State>((set, get) => {
 
     async usarCarpeta(c) {
       const gen = ++generacion
-      set({ abriendo: true, errorCarpeta: null })
+      set({ abriendo: true, errorCarpeta: null, panelEntradas: false })
       try {
         // lanza si el archivo de proyecto está dañado: no se toca, solo se avisa
-        await useProyecto.getState().abrir(c)
-        const cl = clasificar((await c.listar()).map((a) => a.nombre))
+        const cargado = await cargarProyecto(c)
+        const rutas = cargado?.proyecto.entradas ?? {}
+        const estados = { ...SIN_ENTRADAS }
+        for (const d of ENTRADAS) estados[d.rol] = await resolverCasillero(c, d.rol, rutas[d.rol] ?? '')
+        const modelosPropios = clasificar((await c.listar()).map((a) => a.nombre)).modelos
         if (gen !== generacion) return
-        set({
-          abriendo: false,
-          clasificados: cl,
-          partes: {},
-          dataSinCapas: null,
-          data: null,
-          huellaModelo: null,
-          asistente: null,
-          resaltado: null,
-          carga: null,
-          preguntaModelo: null,
-          nuevaMadre: false,
-          nodoDatos: null,
-          seleccion: null,
-        })
-        const guardado = useProyecto.getState().h.presente.modelo?.archivo ?? null
-        const modelo = modeloAUsar(cl.modelos, guardado)
-        if (!modelo && cl.modelos.length > 1) {
-          set({ preguntaModelo: cl.modelos })
+        set({ carpetaBase: c, rutas, entradas: estados, modelosCarpeta: modelosPropios.length, hayProyecto: cargado !== null })
+        // falta un archivo que el resto de la app lee, o no hay ningún modelo: los casilleros primero
+        const pendiente = ENTRADAS.some((d) => d.enCarpeta && rutas[d.rol] && estados[d.rol].estado !== 'ok')
+        if (pendiente || (estados.modelo.estado !== 'ok' && !modelosPropios.length)) {
+          set({ abriendo: false, panelEntradas: true })
           return
         }
-        await continuar(c, cl, modelo)
+        await abrirCompuesta(c, gen)
       } catch (e) {
         if (gen === generacion) set({ abriendo: false, errorCarpeta: mensaje(e) })
+      }
+    },
+
+    async continuarEntradas() {
+      const base = get().carpetaBase
+      if (!base) return
+      const gen = ++generacion
+      set({ abriendo: true, errorCarpeta: null })
+      try {
+        await abrirCompuesta(base, gen)
+      } catch (e) {
+        if (gen === generacion) set({ abriendo: false, panelEntradas: false, errorCarpeta: mensaje(e) })
       }
     },
 
@@ -314,6 +414,18 @@ export const useApp = create<State>((set, get) => {
           }
         }
         if (gen !== generacion) return
+        // las madres que salen del User Text del modelo (sin archivo): su tabla se arma con el modelo recién leído
+        const internas = useProyecto.getState().h.presente.madres.filter((m) => m.archivo === MADRE_MODELO)
+        if (internas.length) {
+          const bytes = exportarUserText(modelo.spaces)
+          for (const m of internas) {
+            try {
+              useProyecto.getState().cargarTabla(m.id, leerTabla(bytes, 'Espacios', m.filaEncabezados))
+            } catch (e) {
+              avisos.push(`Tabla madre «${m.hoja}» del modelo: ${mensaje(e)}`)
+            }
+          }
+        }
         const partes: Partes = {
           modelo: { ...modelo, avisos },
           bases: elegidos.bases.length ? { nombre: elegidos.bases.join(', '), outlines } : undefined,

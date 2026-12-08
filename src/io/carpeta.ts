@@ -21,6 +21,11 @@ export interface Carpeta {
    * falla a medias, el archivo anterior se queda como estaba.
    */
   escribir(nombre: string, datos: string | ArrayBuffer): Promise<void>
+  /**
+   * Solo la carpeta de desarrollo: abre un archivo por su ruta completa (en el navegador eso no se puede; ahí los
+   * casilleros usan el diálogo de archivos). null si no existe.
+   */
+  abrirRuta?(ruta: string): Promise<import('./entradas.ts').ArchivoExterno | null>
 }
 
 export const MENSAJE_SOLO_LECTURA = 'La carpeta es de solo lectura'

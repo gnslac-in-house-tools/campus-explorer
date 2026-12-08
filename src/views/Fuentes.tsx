@@ -7,13 +7,16 @@ import { ARCHIVO_PROYECTO, clasificar, type Carpeta } from '../io/carpeta.ts'
 import { abrirCarpeta, carpetaDeArchivos, hayAccesoCarpeta } from '../io/carpetaNavegador.ts'
 import { ARCHIVO_USER_TEXT, exportarUserText } from '../io/exportarUserText.ts'
 import { fmt } from '../engine/format.ts'
+import { nombreArchivoMadre } from '../engine/datos/proyecto.ts'
+import { ENTRADAS } from '../io/entradas.ts'
 import { Icon } from './controls.tsx'
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO, Dialogo } from './Dialogo.tsx'
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Abrir carpeta (con escritura, Chrome y Edge) o, donde no se puede, elegirla de solo lectura. */
-export function BotonesCarpeta({ texto, primario = true }: { texto?: string; primario?: boolean }) {
+/** `ruta`: lo escrito en la bienvenida; se copia antes de abrir el diálogo para pegarlo con Ctrl+V. */
+export function BotonesCarpeta({ texto, primario = true, ruta }: { texto?: string; primario?: boolean; ruta?: string }) {
   const usar = useApp((s) => s.usarCarpeta)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -31,7 +34,15 @@ export function BotonesCarpeta({ texto, primario = true }: { texto?: string; pri
   }
   if (hayAccesoCarpeta) {
     return (
-      <button onClick={() => void conCarpeta(abrirCarpeta)} className={clase}>
+      <button
+        onClick={() =>
+          void conCarpeta(async () => {
+            if (ruta?.trim()) await navigator.clipboard?.writeText(ruta.trim().replace(/^"+|"+$/g, '')).catch(() => undefined)
+            return abrirCarpeta()
+          })
+        }
+        className={clase}
+      >
         {texto ?? 'Abrir carpeta'}
       </button>
     )
@@ -65,7 +76,8 @@ const ESTADOS = {
 } as const
 
 /** Estado del guardado del archivo de proyecto, para la barra superior. */
-export function IndicadorGuardado() {
+/** compacto: solo el ícono (en la barra superior), con el estado en el title y para lectores de pantalla. */
+export function IndicadorGuardado({ compacto = false }: { compacto?: boolean }) {
   const carpeta = useProyecto((s) => s.carpeta)
   const guardado = useProyecto((s) => s.guardado)
   const error = useProyecto((s) => s.errorGuardado)
@@ -79,10 +91,14 @@ export function IndicadorGuardado() {
         ? (error ?? 'La carpeta es de solo lectura: los cambios se quedan en esta pestaña y no se guardan')
         : `Archivo de proyecto: ${ARCHIVO_PROYECTO}`
   return (
-    // ancho fijo: «Guardado» ↔ «Guardando…» no mueve los botones de la barra (el texto completo, en el title)
-    <span role="status" title={title ?? e.texto} className={`inline-flex w-[7rem] items-center gap-1 whitespace-nowrap px-1 text-caption ${malo ? 'text-status-over' : 'text-ink-secondary'}`}>
+    // compacto: un ícono de ancho fijo, así «Guardado» ↔ «Guardando…» no mueve la barra
+    <span
+      role="status"
+      title={compacto ? `${e.texto}${title ? ` · ${title}` : ''}` : title}
+      className={`inline-flex items-center gap-1 whitespace-nowrap text-caption ${compacto ? 'w-[14px] justify-center' : 'px-1'} ${malo ? 'text-status-over' : guardado === 'solo-lectura' ? 'text-earth' : 'text-ink-tertiary'}`}
+    >
       <Icon name={e.icono} size={13} />
-      <span className="min-w-0 truncate">{e.texto}</span>
+      <span className={compacto ? 'sr-only' : ''}>{e.texto}</span>
     </span>
   )
 }
@@ -163,6 +179,8 @@ export function PanelCarpeta() {
   const errorGuardado = useProyecto((s) => s.errorGuardado)
   const guardado = useProyecto((s) => s.guardado)
   const revision = useProyecto((s) => s.revisionArchivo)
+  const entradas = useApp((s) => s.entradas)
+  const rutas = useApp((s) => s.rutas)
   const [exportado, setExportado] = useState<string | null>(null)
   if (!abierta || !carpeta) return null
 
@@ -185,7 +203,7 @@ export function PanelCarpeta() {
         }
       }
       descargar(bytes, ARCHIVO_USER_TEXT)
-      setExportado(`Se descargó «${ARCHIVO_USER_TEXT}» (${n} objetos); ponlo en la carpeta si quieres usarlo como madre.${porque}`)
+      setExportado(`Se descargó «${ARCHIVO_USER_TEXT}» (${n} objetos).${porque}`)
     } catch (e) {
       setExportado(`No se pudo exportar el User Text: ${mensaje(e)}`)
     }
@@ -207,6 +225,9 @@ export function PanelCarpeta() {
               Exportar User Text a Excel
             </button>
           )}
+          <button onClick={() => set({ panelCarpeta: false, panelEntradas: true })} className={BOTON_SECUNDARIO}>
+            Archivos de entrada…
+          </button>
           <BotonesCarpeta texto="Cambiar carpeta" />
         </>
       }
@@ -231,6 +252,20 @@ export function PanelCarpeta() {
               ? `${partes.modelo.nombre}: ${fmt(partes.modelo.spaces.length)} espacios con ID`
               : (carga?.mensaje ?? 'Sin modelo')}
           </Fila>
+          {ENTRADAS.filter((d) => d.rol !== 'modelo').map((d) => {
+            const e = entradas[d.rol]
+            return (
+              <Fila key={d.rol} titulo={d.titulo} estado={e.estado === 'ok' ? 'ok' : e.estado === 'error' ? 'error' : 'no'}>
+                {e.estado === 'ok'
+                  ? `${e.archivo.nombre} · casillero`
+                  : e.estado === 'error'
+                    ? e.mensaje
+                    : rutas[d.rol]
+                      ? 'Sin conectar: ábrelo en «Archivos de entrada…»'
+                      : 'Sin ruta (opcional)'}
+              </Fila>
+            )
+          })}
           <Fila titulo="Bases de edificios (.dwg / .dxf)" estado={partes.bases ? 'ok' : 'no'}>
             {partes.bases ? `${partes.bases.nombre}: ${fmt(data?.outlines.length ?? 0)} contornos` : 'Ninguna en la carpeta (opcional)'}
           </Fila>
@@ -241,7 +276,7 @@ export function PanelCarpeta() {
             {partes.contexto ? 'Plano de conjunto' : 'No está (opcional)'}
           </Fila>
           {proyecto.madres.map((m) => (
-            <Fila key={m.id} titulo={`Tabla madre: ${m.archivo}`} estado={erroresTablas[m.id] ? 'error' : 'ok'}>
+            <Fila key={m.id} titulo={`Tabla madre: ${nombreArchivoMadre(m.archivo)}`} estado={erroresTablas[m.id] ? 'error' : 'ok'}>
               Hoja «{m.hoja}», encabezados en la fila {m.filaEncabezados}
               {m.llaveFila ? `, llave «${m.llaveFila}»` : ', sin columna llave'}
               {erroresTablas[m.id] && <span className="block text-status-over">{erroresTablas[m.id]}</span>}

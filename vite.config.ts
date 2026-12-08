@@ -18,6 +18,31 @@ function campusCarpetaDev(): Plugin {
       const raiz = process.env.CAMPUS_CARPETA
       if (!raiz) return
       const dir = path.resolve(raiz)
+      // los casilleros (archivos de entrada fuera de la carpeta) por su ruta completa: solo lectura, solo .3dm y .xlsx
+      server.middlewares.use('/_ruta', (req, res) => {
+        void (async () => {
+          const u = new URL(req.url ?? '/', 'http://localhost')
+          const ruta = u.searchParams.get('p') ?? ''
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+          if (req.method !== 'GET' || !path.isAbsolute(ruta) || !/\.(3dm|xlsx)$/i.test(ruta)) {
+            res.statusCode = 400
+            return res.end('Ruta no válida')
+          }
+          try {
+            const st = await fs.stat(ruta)
+            if (u.searchParams.has('info')) {
+              res.setHeader('Content-Type', 'application/json')
+              return res.end(JSON.stringify({ nombre: path.basename(ruta), tamano: st.size, fecha: st.mtimeMs }))
+            }
+            res.setHeader('Content-Type', 'application/octet-stream')
+            res.end(await fs.readFile(ruta))
+          } catch (e) {
+            const sinArchivo = (e as NodeJS.ErrnoException).code === 'ENOENT'
+            res.statusCode = sinArchivo ? 404 : 500
+            res.end(sinArchivo ? 'No existe' : String(e))
+          }
+        })()
+      })
       server.middlewares.use('/_carpeta', (req, res) => {
         const fin = (codigo: number, cuerpo = '', tipo = 'text/plain; charset=utf-8') => {
           res.statusCode = codigo

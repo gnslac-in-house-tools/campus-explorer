@@ -17,11 +17,12 @@ import { EmpleadosPanel, useHayEmpleados } from './views/panels/EmpleadosPanel.t
 import { Calculadora } from './views/panels/Calculadora.tsx'
 import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
+import { PanelEntradas } from './views/Entradas.tsx'
 import { VentanaDatos } from './views/datos/VentanaDatos.tsx'
 import { NuevaMadre } from './views/datos/NuevaMadre.tsx'
 import { Asistente } from './views/liga/Asistente.tsx'
 import { AvisoLigas } from './views/liga/AvisoLigas.tsx'
-import { BarButton, Icon, Segmented } from './views/controls.tsx'
+import { BarButton, BotonIcono, Icon, Segmented } from './views/controls.tsx'
 import { useTema } from './views/theme.ts'
 import { atajoHistorial, enCampoTexto } from './views/atajos.ts'
 
@@ -91,6 +92,7 @@ export function App() {
         <Cargando estado={carga?.estado} mensaje={carga?.mensaje} />
       )}
       <PanelCarpeta />
+      <PanelEntradas />
       <VentanaDatos />
       <ElegirModelo />
       <NuevaMadre />
@@ -111,13 +113,14 @@ function TopBar() {
   const tema = useTema((s) => s.tema)
   const alternar = useTema((s) => s.alternar)
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-gutter py-2">
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-gutter py-2">
       <div className="flex min-w-0 items-baseline gap-2">
         <h1 className="truncate text-headline">
           Campus Explorer
         </h1>
         <span className="hidden text-caption text-ink-secondary xl:inline">Discovery &amp; Analysis · staff y faculty</span>
       </div>
+      {/* tres grupos separados por aire: qué datos se ven (verificados, filtros) · herramientas y carpeta · tema y marca */}
       <div className="ml-auto flex items-center gap-1">
         <Segmented
           label="Espacios verificados"
@@ -130,26 +133,37 @@ function TopBar() {
           ]}
         />
         <BarButton label={nFiltros ? `Filtros: ${nFiltros} ${nFiltros === 1 ? 'activo' : 'activos'}` : 'Filtros'} active={filtrosAbiertos} onClick={() => set({ filtrosAbiertos: !filtrosAbiertos })} disabled={!data}>
-          <Icon name="filter" /> <span className="hidden lg:inline">Filtros</span>
+          <Icon name="filter" /> <span className="hidden sm:inline">Filtros</span>
           {/* la insignia flota sobre la esquina: que aparezca no ensancha el botón ni mueve la barra */}
           {nFiltros > 0 && (
             <span className="num pointer-events-none absolute -right-1 -top-1 grid h-[16px] min-w-[16px] place-items-center rounded-pill bg-ink px-1 text-[0.6875rem] font-semibold text-on-ink">{nFiltros}</span>
           )}
         </BarButton>
-        <BarButton label="Calculadora de KPIs" active={calc} onClick={() => set({ calculadora: !calc })} disabled={!data}>
-          <Icon name="calc" /> <span className="hidden lg:inline">Calculadora</span>
-        </BarButton>
-        <BarButton label="Datos: tablas madre, ramas y sub-ramas" active={datos} onClick={() => set({ datos: !datos })} disabled={!carpeta}>
-          <Icon name="table" /> <span className="hidden lg:inline">Datos</span>
-        </BarButton>
-        <BarButton label={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Carpeta'} onClick={() => set({ panelCarpeta: true })}>
-          <Icon name="folder" /> <span className="hidden max-w-[10rem] truncate lg:inline">{carpeta?.nombre || 'Carpeta'}</span>
-        </BarButton>
-        <IndicadorGuardado />
-        <BarButton label={tema === 'dark' ? 'Tema claro' : 'Tema oscuro'} onClick={alternar}>
+      </div>
+      {/* herramientas: solo íconos (el nombre al pasar el puntero) y la carpeta, en gris, con su estado de guardado */}
+      <div className="flex items-center gap-0.5 text-ink-secondary">
+        <BotonIcono label="Calculadora de KPIs" active={calc} onClick={() => set({ calculadora: !calc })} disabled={!data}>
+          <Icon name="calc" />
+        </BotonIcono>
+        <BotonIcono label="Datos: tablas madre, ramas y sub-ramas" active={datos} onClick={() => set({ datos: !datos })} disabled={!carpeta}>
+          <Icon name="table" />
+        </BotonIcono>
+        <button
+          onClick={() => set({ panelCarpeta: true })}
+          aria-label={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Carpeta'}
+          title={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Elegir carpeta'}
+          className="pressable ml-1 inline-flex h-[28px] items-center gap-1.5 rounded-control px-2 text-caption hover:bg-hover hover:text-ink"
+        >
+          <Icon name="folder" size={15} />
+          <span className="hidden max-w-[9rem] truncate lg:inline">{carpeta?.nombre || 'Carpeta'}</span>
+          <IndicadorGuardado compacto />
+        </button>
+      </div>
+      <div className="flex items-center gap-3">
+        <BotonIcono label={tema === 'dark' ? 'Tema claro' : 'Tema oscuro'} onClick={alternar}>
           <Icon name={tema === 'dark' ? 'sun' : 'moon'} />
-        </BarButton>
-        <span className="ml-2 hidden text-label font-semibold tracking-tight md:inline">Gensler</span>
+        </BotonIcono>
+        <span className="hidden text-label font-semibold tracking-tight md:inline">Gensler</span>
       </div>
     </header>
   )

@@ -5,6 +5,8 @@ import { hayAccesoCarpeta, nombreCarpetaGuardada, reabrirCarpeta } from '../io/c
 import { ARCHIVO_PROYECTO } from '../io/carpeta.ts'
 import { BOTON_SECUNDARIO, Dialogo } from './Dialogo.tsx'
 import { BotonesCarpeta } from './Fuentes.tsx'
+import { PanelEntradas } from './Entradas.tsx'
+import { guardarRutaCarpeta, rutaCarpetaGuardada } from '../state/guardado.ts'
 
 export function Bienvenida() {
   const usar = useApp((s) => s.usarCarpeta)
@@ -12,6 +14,7 @@ export function Bienvenida() {
   const error = useApp((s) => s.errorCarpeta)
   const set = useApp((s) => s.set)
   const [guardada, setGuardada] = useState<string | null>(null)
+  const [ruta, setRuta] = useState(rutaCarpetaGuardada)
 
   useEffect(() => {
     if (!hayAccesoCarpeta) return
@@ -34,9 +37,25 @@ export function Bienvenida() {
       <div className="panel w-[min(34rem,100%)] px-8 py-7">
         <h2 className="text-title">Campus Explorer</h2>
         <p className="mt-2 text-body text-ink-secondary">
-          Abre la carpeta de tu proyecto: el modelo del campus (.3dm), las tablas de Excel y, si los tienes, las bases de edificios (.dwg / .dxf),
-          plantas.json y contexto.json. La app guarda tus tablas, ligas y parámetros en «{ARCHIVO_PROYECTO}» dentro de esa misma carpeta.
+          Abre la carpeta del proyecto: ahí vive «{ARCHIVO_PROYECTO}» (tablas, ligas, parámetros y las rutas del modelo y del Excel) y, si los
+          tienes, plantas.json, contexto.json y las bases de edificios. El modelo y el Excel pueden estar en otra ruta: la app los pide después.
         </p>
+        <label className="mt-4 block">
+          <span className="text-label font-semibold">Ruta de la carpeta del proyecto</span>
+          <input
+            value={ruta}
+            onChange={(e) => {
+              setRuta(e.target.value)
+              guardarRutaCarpeta(e.target.value)
+            }}
+            spellCheck={false}
+            placeholder={String.raw`\\servidor\proyecto\Campus Explorer`}
+            className="mt-1 w-full rounded-control border border-separator bg-panel px-2 py-1.5 font-mono text-caption placeholder:text-ink-tertiary"
+          />
+          <span className="mt-1 block text-caption text-ink-tertiary">
+            Al abrir, la ruta queda copiada: en el diálogo pégala con Ctrl+V y da Enter. Se recuerda en este navegador.
+          </span>
+        </label>
         <p className="mt-2 text-body font-medium">Los archivos no salen de esta computadora: la app los lee aquí mismo, sin subirlos a ningún lado.</p>
         {!hayAccesoCarpeta && (
           <p className="mt-3 rounded-control bg-panel-sunken px-3 py-2 text-caption">
@@ -53,7 +72,7 @@ export function Bienvenida() {
             <span className="text-label text-ink-secondary">Abriendo la carpeta…</span>
           ) : (
             <>
-              <BotonesCarpeta texto={error ? 'Elegir otra carpeta' : undefined} />
+              <BotonesCarpeta texto={error ? 'Elegir otra carpeta' : undefined} ruta={ruta} />
               {guardada && !error && (
                 <button onClick={() => void reabrir()} className={BOTON_SECUNDARIO}>
                   Reabrir {guardada}
@@ -63,6 +82,7 @@ export function Bienvenida() {
           )}
         </div>
       </div>
+      <PanelEntradas />
     </div>
   )
 }

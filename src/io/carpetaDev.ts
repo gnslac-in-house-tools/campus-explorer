@@ -28,5 +28,20 @@ export function carpetaDev(): Carpeta {
       const r = await fetch(url(nombre), { method: 'PUT', body: datos })
       if (!r.ok) throw new Error(`No se pudo escribir ${nombre} (${r.status})`)
     },
+    async abrirRuta(ruta) {
+      const q = `/_ruta?p=${encodeURIComponent(ruta)}`
+      const r = await fetch(`${q}&info`)
+      if (r.status === 404) return null
+      if (!r.ok) throw new Error(`${ruta}: ${await r.text()}`)
+      const info = (await r.json()) as ArchivoCarpeta
+      return {
+        ...info,
+        async leer() {
+          const b = await fetch(q)
+          if (!b.ok) throw new Error(`No se pudo leer ${ruta} (${b.status})`)
+          return b.arrayBuffer()
+        },
+      }
+    },
   }
 }
