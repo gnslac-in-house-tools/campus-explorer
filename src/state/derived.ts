@@ -54,7 +54,8 @@ export function pasa(
     t('tipologia', (v) => v.includes(s.tipologia)) &&
     t('reservable', (v) => v.includes(s.reservable || 'Sin dato')) &&
     t('validacion', (v) => v.includes(s.validacion)) &&
-    t('grupo', (v) => s.gente.some((p) => v.includes(p.grupo))) &&
+    // grupo: el nivel del espacio tiene personas de ese grupo (casi todas se conocen solo por nivel)
+    t('grupo', (v) => s.gruposNivel.some((g) => v.includes(g))) &&
     (!q || s.texto.includes(q))
   )
 }

@@ -1,5 +1,5 @@
 // Barra de filtros arriba (menús desplegables): Edificio, Nivel, Tipo de espacio (agrupado por categoría),
-// Vicerrectoría (agrupada por dirección), Grupo (Administrativo / Profesor), Tipología, Reservable y Validación. Cada opción dice cuántos espacios quedan con los demás filtros.
+// Vicerrectoría (agrupada por dirección), Grupo (sub-ramas de la capa «Empleados»), Tipología, Reservable y Validación. Cada opción dice cuántos espacios quedan con los demás filtros.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, type FiltroKey } from '../state/store.ts'
 import { pasa, useVista, vrTok, dirTok } from '../state/derived.ts'
@@ -196,7 +196,7 @@ export function BarraFiltros() {
     const tip = cuenta(['tipologia'], (s) => [[s.tipologia]])
     const res = cuenta(['reservable'], (s) => [[s.reservable || 'Sin dato']])
     const val = cuenta(['validacion'], (s) => [[s.validacion]])
-    const gru = cuenta(['grupo'], (s) => [...new Set(s.gente.map((p) => p.grupo).filter(Boolean))].map((g) => [g] as [string]))
+    const gru = cuenta(['grupo'], (s) => s.gruposNivel.map((g) => [g] as [string]))
     // etiquetas de nivel (NA → «Planta baja») del edificio en foco
     const etiq = new Map<string, string>()
     for (const s of v.pr.spaces) if (f.edificio.length === 1 && s.edificio === f.edificio[0] && s.nivelEtiqueta !== s.nivel) etiq.set(s.nivel, s.nivelEtiqueta)
@@ -261,8 +261,8 @@ export function BarraFiltros() {
     return resumenDe(n, () => (f[pk][0] ?? f[hk][0].split('|')[1]), todos)
   }
 
-  // Grupo (Administrativo / Profesor): deja los espacios con personas del grupo y las métricas de personas cuentan solo
-  // a ese grupo
+  // Grupo (sub-ramas de la capa «Empleados»): deja los espacios de los niveles con personas del grupo y las métricas de
+  // personas cuentan solo a ese grupo
   const gGrupo: Grupo[] = [...new Set([...op.gru.keys(), ...f.grupo])].sort().map((g) => ({ key: g, label: g, n: op.gru.get(g) ?? 0, on: f.grupo.includes(g) }))
   const cambiarGrupo = (g: string) => set({ filtros: { ...f, grupo: f.grupo.includes(g) ? f.grupo.filter((x) => x !== g) : [...f.grupo, g] } })
 
@@ -339,7 +339,7 @@ export function BarraFiltros() {
         onLimpiar={() => set({ filtros: { ...f, grupo: [] } })}
         activo={f.grupo.length > 0}
         ancho="w-[17rem]"
-        nota="Espacios con personas del grupo; las métricas de personas cuentan solo a ese grupo."
+        nota="Espacios de los niveles con personas del grupo; las métricas de personas cuentan solo a ese grupo."
       />
       {menuSimple('tipologia', 'Tipología', op.tip)}
       {menuSimple('reservable', 'Reservable', op.res, ['Sí', 'No'])}

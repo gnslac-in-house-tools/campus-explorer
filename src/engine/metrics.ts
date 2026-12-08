@@ -53,6 +53,21 @@ export interface Agregados {
   edificios: number
 }
 
+/** Los niveles («edificio|nivel») con algún espacio visible, cada uno con el primero de sus espacios visibles. */
+export function nivelesVisibles(vis: Space[]): Map<string, Space> {
+  const m = new Map<string, Space>()
+  for (const s of vis) if (!m.has(s.nivelClave)) m.set(s.nivelClave, s)
+  return m
+}
+
+/**
+ * Personas de la vista: una persona cuenta si SU NIVEL tiene al menos un espacio visible (no su espacio: casi todas
+ * se conocen solo por nivel). Con `grupos`, solo las de esos grupos.
+ */
+export function personasVisibles(vis: Space[], people: Person[], grupos?: Set<string>, niveles = nivelesVisibles(vis)): Person[] {
+  return people.filter((x) => niveles.has(x.nivelClave) && (!grupos?.size || grupos.has(x.grupo)))
+}
+
 export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Set<string>): Agregados {
   const ws = new Set(p.catWorkspace)
   const col = new Set(p.catColaboracion)
@@ -61,7 +76,6 @@ export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Se
   const booths = new Set(p.booths)
   const td = new Set(p.touchdown)
   const com = new Set(p.comedores)
-  const g = new Set(vis.map((s) => s.guid))
   const M = vis.filter((s) => s.cuentaArea)
   const areaCat = new Map<string, number>()
   let area = 0, areaWorkspace = 0, areaDensidadTotal = 0, areaVerificada = 0, areaCaras = 0
@@ -92,8 +106,9 @@ export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Se
     }
     if (com.has(s.nombre)) capComedor += c
   }
-  const personas = people.filter((x) => x.enAlcance && x.sp && g.has(x.sp.guid) && (!grupos?.size || grupos.has(x.grupo)))
-  const pInd = personas.filter((x) => !x.errorUbicacion && ws.has(x.sp!.categoria)).length
+  const personas = personasVisibles(vis, people, grupos)
+  // persona : puesto compara las personas de los niveles visibles con los puestos visibles
+  const pInd = personas.length
   return {
     area,
     areaCat,
@@ -118,7 +133,7 @@ export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Se
     compartidos: personas.filter((x) => x.tipoUso === 'Compartido').length,
     flotantes: personas.filter((x) => x.flotante).length,
     sinPersona,
-    sobrecupos: vis.filter((s) => s.puestos > 0 && s.nAM > s.puestos),
+    sobrecupos: vis.filter((s) => s.puestos > 0 && s.nCuarto > s.puestos),
     alertas: vis.filter((s) => s.puestosPorValidar && s.nCuarto > 0),
     espacios: vis.length,
     completos: vis.filter((s) => s.validacion === 'Completo').length,
@@ -143,6 +158,9 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
   const ppp = estadoPpp(a.pInd, PU, p)
   const areaSocial = p.catSocial.reduce((t, c) => t + (a.areaCat.get(c) ?? 0), 0)
   const list = (c: string[]) => c.join(' + ')
+  const porGrupo = new Map<string, number>()
+  for (const x of a.personas) porGrupo.set(x.grupo || 'sin grupo', (porGrupo.get(x.grupo || 'sin grupo') ?? 0) + 1)
+  const grupos = [...porGrupo.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'es'))
   const k: Kpi[] = [
     {
       id: 'm2',
@@ -210,9 +228,9 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
       value: H,
       display: fmt(H),
       unit: '',
-      sub: 'con espacio identificado · no es asistencia',
-      formula: `Personas con Alcance ∈ {${p.alcanceIncluido.join(', ')}} ligadas a un espacio visible (incluye flotantes y errores de ubicación)`,
-      sustitucion: `${fmt(H)} personas (${fmt(a.personas.filter((x) => x.grupo === 'Administrativo').length)} administrativos · ${fmt(a.personas.filter((x) => x.grupo === 'Profesor').length)} académicos)`,
+      sub: 'capa Empleados · por nivel · no es asistencia',
+      formula: 'Personas de la capa Empleados cuyo edificio y nivel tienen espacios visibles (total del nivel, incluye flotantes)',
+      sustitucion: `${fmt(H)} personas${grupos.length ? ` (${grupos.map(([g, n]) => `${fmt(n)} ${g}`).join(' · ')})` : ''} · ${fmt(a.flotantes)} flotantes`,
     },
     {
       id: 'ppp',
@@ -223,7 +241,7 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
       sub: ppp.texto,
       estado: ppp.estado,
       estadoTexto: ppp.texto,
-      formula: `Personas en espacios de workspace : puestos, normalizado a 1 persona. Holgura desde 1 : ${fmt(p.holgura, 2)}; presión por debajo de 1 : ${fmt(p.presion, 2)}`,
+      formula: `Personas de los niveles visibles (capa Empleados) : puestos visibles, normalizado a 1 persona. Holgura desde 1 : ${fmt(p.holgura, 2)}; presión por debajo de 1 : ${fmt(p.presion, 2)}`,
       sustitucion: `${fmt(a.pInd)} : ${fmt(PU)} → ${ratio(a.pInd, PU)}`,
     },
     {
@@ -253,7 +271,7 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
       display: fmt(a.sinPersona),
       unit: '',
       sub: `de ${fmt(PU)} puestos · capacidad potencial`,
-      formula: 'Σ por espacio de máx(0, puestos − personas del cuarto)',
+      formula: 'Σ por espacio de máx(0, puestos − personas ubicadas en el espacio)',
       sustitucion: `Σ = ${fmt(a.sinPersona)} puestos`,
     },
     {
@@ -262,8 +280,8 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
       value: a.sobrecupos.length,
       display: fmt(a.sobrecupos.length),
       unit: 'espacios',
-      sub: 'confianza Alta/Media · comparten o se turnan',
-      formula: 'Espacios donde las personas con confianza Alta o Media superan los puestos (hallazgo, no error)',
+      sub: 'personas ubicadas en el espacio · comparten o se turnan',
+      formula: 'Espacios donde las personas ubicadas en el espacio (granulares) superan los puestos (hallazgo, no error)',
       sustitucion: `${fmt(a.sobrecupos.length)} espacios`,
     },
     {
@@ -287,15 +305,6 @@ export const KPIS_SECUNDARIOS = ['personas', 'ppp', 'asig', 'flot', 'sinPersona'
 
 /* ---------------- Comparador de equipos (vicerrectoría o dirección) ---------------- */
 
-export interface FilaDepartamento {
-  nombre: string
-  direccion: string
-  personas: number
-  admin: number
-  acad: number
-  flotantes: number
-}
-
 export type NivelEquipo = 'vicerrectoria' | 'direccion'
 
 export interface FilaEquipo {
@@ -304,10 +313,9 @@ export interface FilaEquipo {
   /** vicerrectorías a las que pertenece (para su color y para filtrarla como «vicerrectoría|dirección») */
   padres: string[]
   personas: number
-  admin: number
-  acad: number
+  /** personas por grupo (sub-rama de la capa «Empleados») */
+  grupos: Record<string, number>
   flotantes: number
-  departamentos: FilaDepartamento[]
   direcciones: number
   espacios: number
   area: number
@@ -322,7 +330,8 @@ export interface FilaEquipo {
 }
 
 /**
- * Personas, m² y puestos por equipo (vicerrectoría o dirección). Las personas cuentan en el equipo de la base; el área
+ * Personas, m² y puestos por equipo (vicerrectoría o dirección). Las personas cuentan en el equipo de su fila de la
+ * capa «Empleados» si su nivel tiene espacios visibles; el área
  * y los puestos son los de los espacios marcados con ese equipo. Un espacio de varios cuenta completo en cada uno o
  * repartido en partes iguales, según el parámetro «compartidos». Sin ranking: cada columna se ordena por separado.
  */
@@ -330,12 +339,11 @@ export function porEquipo(vis: Space[], people: Person[], p: Params, grupos?: Se
   const dir = nivel === 'direccion'
   const ws = new Set(p.catWorkspace)
   const col = new Set(p.catColaboracion)
-  const g = new Set(vis.map((s) => s.guid))
-  const T = new Map<string, FilaEquipo & { deps: Map<string, FilaDepartamento>; dirs: Set<string>; eds: Set<string>; vrs: Map<string, number> }>()
+  const T = new Map<string, FilaEquipo & { dirs: Set<string>; eds: Set<string>; vrs: Map<string, number> }>()
   const get = (equipo: string) => {
     let t = T.get(equipo)
     if (!t) {
-      t = { equipo, padres: [], personas: 0, admin: 0, acad: 0, flotantes: 0, departamentos: [], direcciones: 0, espacios: 0, area: 0, areaWorkspace: 0, puestos: 0, pInd: 0, capColab: 0, edificios: [], compartidos: 0, porValidar: 0, deps: new Map(), dirs: new Set(), eds: new Set(), vrs: new Map() }
+      t = { equipo, padres: [], personas: 0, grupos: {}, flotantes: 0, direcciones: 0, espacios: 0, area: 0, areaWorkspace: 0, puestos: 0, pInd: 0, capColab: 0, edificios: [], compartidos: 0, porValidar: 0, dirs: new Set(), eds: new Set(), vrs: new Map() }
       T.set(equipo, t)
     }
     return t
@@ -360,35 +368,23 @@ export function porEquipo(vis: Space[], people: Person[], p: Params, grupos?: Se
       t.eds.add(s.edificio)
     }
   }
-  for (const x of people) {
-    if (!x.enAlcance || !x.sp || !g.has(x.sp.guid) || (grupos?.size && !grupos.has(x.grupo))) continue
+  const niveles = nivelesVisibles(vis)
+  for (const x of personasVisibles(vis, people, grupos, niveles)) {
     const eq = dir ? x.direccion : x.vicerrectoria
     if (!eq || !esEquipo(eq)) continue
     const t = get(eq)
     if (x.vicerrectoria) padre(t, x.vicerrectoria)
     t.personas++
-    if (x.grupo === 'Administrativo') t.admin++
-    else if (x.grupo === 'Profesor') t.acad++
+    t.grupos[x.grupo] = (t.grupos[x.grupo] ?? 0) + 1
     if (x.flotante) t.flotantes++
-    if (!x.errorUbicacion && ws.has(x.sp.categoria)) t.pInd++
-    t.eds.add(x.sp.edificio)
+    t.pInd++
+    t.eds.add(niveles.get(x.nivelClave)!.edificio)
     if (x.direccion) t.dirs.add(x.direccion)
-    const dk = x.departamento || '(sin departamento)'
-    let d = t.deps.get(dk)
-    if (!d) {
-      d = { nombre: dk, direccion: x.direccion, personas: 0, admin: 0, acad: 0, flotantes: 0 }
-      t.deps.set(dk, d)
-    }
-    d.personas++
-    if (x.grupo === 'Administrativo') d.admin++
-    else if (x.grupo === 'Profesor') d.acad++
-    if (x.flotante) d.flotantes++
   }
   return [...T.values()]
-    .map(({ deps, dirs, eds, vrs, ...t }) => ({
+    .map(({ dirs, eds, vrs, ...t }) => ({
       ...t,
       padres: dir ? [...vrs.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v) : [t.equipo],
-      departamentos: [...deps.values()].sort((a, b) => b.personas - a.personas || a.nombre.localeCompare(b.nombre)),
       direcciones: dirs.size,
       edificios: [...eds],
     }))
@@ -409,7 +405,6 @@ export interface Celda {
 }
 
 export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?: Set<string>) {
-  const ws = new Set(p.catWorkspace)
   const col = new Set(p.catColaboracion)
   const nueva = (): Celda => ({ area: 0, espacios: 0, puestos: 0, personas: 0, pInd: 0, capColab: 0, flotantes: 0, sobrecupos: 0 })
   const G = new Map<string, Celda>()
@@ -428,16 +423,17 @@ export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?
       if (s.cuentaArea) c.area += s.area
       c.puestos += s.puestos
       if (s.cuentaArea && col.has(s.categoria)) c.capColab += s.capacidad ?? 0
-      if (s.puestos > 0 && s.nAM > s.puestos) c.sobrecupos++
+      if (s.puestos > 0 && s.nCuarto > s.puestos) c.sobrecupos++
     }
   }
-  const g = new Set(vis.map((s) => s.guid))
-  for (const x of people) {
-    if (!x.enAlcance || !x.sp || !g.has(x.sp.guid) || (grupos?.size && !grupos.has(x.grupo))) continue
-    for (const c of cells(x.sp.edificio, x.sp.nivel)) {
+  // las personas van a la celda de su nivel (con el edificio y nivel de sus espacios visibles)
+  const conEspacios = nivelesVisibles(vis)
+  for (const x of personasVisibles(vis, people, grupos, conEspacios)) {
+    const s = conEspacios.get(x.nivelClave)!
+    for (const c of cells(s.edificio, s.nivel)) {
       c.personas++
       if (x.flotante) c.flotantes++
-      if (!x.errorUbicacion && ws.has(x.sp.categoria)) c.pInd++
+      c.pInd++
     }
   }
   return { G, T, niveles }

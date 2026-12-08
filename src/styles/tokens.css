@@ -211,12 +211,10 @@
   --st-good: #0aac23;
   --st-warn: #fbb315;
   --st-crit: #dc3c3d;
-  /* persona : puesto: más personas que puestos, pero contando estimados (confianza Baja): el rojo, apagado */
-  --ppp-estimado: light-dark(#f0a07a, #b8684a);
 
-  /* grupos de personas (barras apiladas): administrativo / académico */
-  --grp-admin: light-dark(#257de0, #338ced);
-  --grp-acad: light-dark(#f47230, #e76624);
+  /* grupos de personas (barras apiladas): los dos grupos con más personas; el resto va en gris */
+  --grp-1: light-dark(#257de0, #338ced);
+  --grp-2: light-dark(#f47230, #e76624);
 
   /* escena 3D: la envolvente de edificio, vidrio gris */
   /* Edificios (Color por: Edificio). 12 tonos asignados por orden de edificio (registrarEdificios en colors.ts): los 7 categóricos + 5 más.

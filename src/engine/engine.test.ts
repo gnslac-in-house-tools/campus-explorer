@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { boundaryEdges, footprint, pointInPolygon, trisArea } from './geometry.ts'
 import { muestrear } from '../io/readDrawing.ts'
 import { DEFAULTS, cloneParams, ordenEdificios } from './params.ts'
-import { edificioDe, nivelOrden, puestosDe } from './prepare.ts'
-import type { RawSpace } from './types.ts'
+import { edificioDe, nivelOrden, prepare, puestosDe } from './prepare.ts'
+import { agregados, edificioNivel, porEquipo } from './metrics.ts'
+import { arbol } from './jerarquia.ts'
+import type { Dataset, RawPerson, RawSpace } from './types.ts'
 
 /** Una caja de 2 × 3 × 3.5 como malla triangulada (12 triángulos). */
 function caja(x = 0, y = 0, z = 0, w = 2, d = 3, h = 3.5) {
@@ -79,5 +81,100 @@ describe('parámetros', () => {
     expect(edificioDe(r('E5::N2', { Edificio: ' Torre Norte ' }))).toBe('Torre Norte')
     expect(edificioDe(r('E5::N2', {}))).toBe('5')
     expect(edificioDe(r('B::N2', {}))).toBe('B')
+  })
+})
+
+/* ---------------- personas por nivel (capa «Empleados») ---------------- */
+
+const espacio = (guid: string, edificio: string, nivel: string, extra: Record<string, string> = {}): RawSpace => ({
+  guid, layer: '', attrs: { ID: guid, Edificio: edificio, Nivel: nivel, Nombre: 'Oficina individual', Categoría: 'Trabajo individual', ...extra },
+  tris: [], edges: [], area: 10, areaCaras: 10, z0: 0, h: 3, sinGeometria: false,
+})
+const persona = (llave: string, nivelClave: string, espacios: string[], extra: Partial<RawPerson> = {}): RawPerson => {
+  const [edificio, nivel] = nivelClave.split('|')
+  return { llave, grupo: 'Grupo A', edificio, nivel, nivelClave, flotante: espacios.length === 0, tipoUso: '', vicerrectoria: '', direccion: '', espacios, ...extra }
+}
+const datos = (spaces: RawSpace[], people: RawPerson[]): Dataset =>
+  ({ spaces, people, outlines: [], plantas: [], origin: [0, 0], fuentes: {}, avisos: [] }) as Dataset
+
+describe('personas contadas por nivel', () => {
+  // un nivel con 2 espacios y 5 personas: 2 ubicadas en un espacio (granulares) y 3 flotantes
+  const d = datos(
+    [espacio('g1', 'T', 'N1'), espacio('g2', 'T', 'N1'), espacio('g3', 'T', 'N2')],
+    [
+      persona('p1', 'T|N1', ['g1']),
+      persona('p2', 'T|N1', ['g2'], { grupo: 'Grupo B' }),
+      persona('p3', 'T|N1', []),
+      persona('p4', 'T|N1', []),
+      persona('p5', 'T|N1', []),
+    ],
+  )
+  const pr = prepare(d, DEFAULTS)
+  const [s1, s2, s3] = pr.spaces
+
+  it('con los dos espacios del nivel visibles cuentan las 5 (incluye flotantes)', () => {
+    expect(agregados([s1, s2, s3], pr.people, DEFAULTS).personas).toHaveLength(5)
+    expect(agregados([s1, s2], pr.people, DEFAULTS).flotantes).toBe(3)
+  })
+  it('ocultar un espacio del nivel deja las 5; ocultar los dos, 0', () => {
+    expect(agregados([s1], pr.people, DEFAULTS).personas).toHaveLength(5)
+    expect(agregados([s3], pr.people, DEFAULTS).personas).toHaveLength(0)
+    expect(agregados([], pr.people, DEFAULTS).personas).toHaveLength(0)
+  })
+  it('el filtro de grupo limita las personas', () => {
+    expect(agregados([s1, s2], pr.people, DEFAULTS, new Set(['Grupo B'])).personas.map((x) => x.llave)).toEqual(['p2'])
+  })
+  it('los espacios conocen su nivel y los grupos de su nivel; nCuarto son las granulares', () => {
+    expect(s1.nivelClave).toBe('T|N1')
+    expect(s1.gruposNivel).toEqual(['Grupo A', 'Grupo B'])
+    expect(s3.gruposNivel).toEqual([])
+    expect([s1.nCuarto, s2.nCuarto, s3.nCuarto]).toEqual([1, 1, 0])
+    expect(s1.gente.map((x) => x.llave)).toEqual(['p1'])
+    expect('nAM' in s1).toBe(false)
+  })
+  it('sp es el primer espacio que existe', () => {
+    const q = prepare(datos([espacio('g1', 'T', 'N1')], [persona('p', 'T|N1', ['no-existe', 'g1'])]), DEFAULTS)
+    expect(q.people[0].sp?.guid).toBe('g1')
+    expect(q.people[0].sp).toBe(q.spaces[0])
+  })
+  it('una persona en dos espacios cuenta en ambos nCuarto y una sola vez en los totales', () => {
+    const q = prepare(datos([espacio('g1', 'T', 'N1'), espacio('g2', 'T', 'N1')], [persona('p', 'T|N1', ['g1', 'g2'])]), DEFAULTS)
+    expect(q.spaces.map((s) => s.nCuarto)).toEqual([1, 1])
+    expect(agregados(q.spaces, q.people, DEFAULTS).personas).toHaveLength(1)
+  })
+  it('sobrecupo: más personas granulares que puestos', () => {
+    const q = prepare(
+      datos([espacio('g1', 'T', 'N1')], [persona('a', 'T|N1', ['g1']), persona('b', 'T|N1', ['g1'])]),
+      DEFAULTS,
+    )
+    expect(q.spaces[0].puestos).toBe(1)
+    expect(agregados(q.spaces, q.people, DEFAULTS).sobrecupos.map((s) => s.guid)).toEqual(['g1'])
+  })
+  it('edificio × nivel y el árbol cuentan las personas del nivel', () => {
+    const { G } = edificioNivel([s1], pr.people, DEFAULTS)
+    expect(G.get('T|N1')?.personas).toBe(5)
+    expect(G.get('T|N1')?.flotantes).toBe(3)
+    const nodos = arbol('edificio', [s1, s2, s3], pr.people)
+    expect(nodos.find((n) => n.nombre === 'T')?.hijos.find((h) => h.nombre === 'N1')?.personas).toBe(5)
+  })
+  it('el comparador cuenta a cada persona en su vicerrectoría, por grupo', () => {
+    const q = prepare(
+      datos([espacio('g1', 'T', 'N1')], [
+        persona('a', 'T|N1', [], { vicerrectoria: 'VR 1', grupo: 'Grupo A' }),
+        persona('b', 'T|N1', [], { vicerrectoria: 'VR 1', grupo: 'Grupo B' }),
+        persona('c', 'T|N2', [], { vicerrectoria: 'VR 1' }),
+      ]),
+      DEFAULTS,
+    )
+    const [f] = porEquipo(q.spaces, q.people, DEFAULTS)
+    expect(f.equipo).toBe('VR 1')
+    expect(f.personas).toBe(2)
+    expect(f.flotantes).toBe(2)
+    expect(f.grupos).toEqual({ 'Grupo A': 1, 'Grupo B': 1 })
+  })
+  it('los parámetros ya no traen alcance ni liga por ID', () => {
+    expect('alcanceIncluido' in DEFAULTS).toBe(false)
+    expect('ligarPorId' in DEFAULTS).toBe(false)
+    expect('ligas' in pr).toBe(false)
   })
 })

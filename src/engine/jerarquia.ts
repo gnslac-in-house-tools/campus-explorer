@@ -1,6 +1,7 @@
 // Árbol de dos niveles para los Stats (como el «drill» de Power BI): Categoría › Tipo de espacio,
 // Vicerrectoría › Dirección y Edificio › Nivel. Cada nodo lleva área (m²), personas y puestos; el % se calcula en
 // la vista contra el total de sus hermanos. Puro: espacios y personas entran, nodos salen.
+import { nivelesVisibles, personasVisibles } from './metrics.ts'
 import type { Person, Space } from './types.ts'
 
 export type Dim = 'espacio' | 'organizacion' | 'edificio'
@@ -34,8 +35,9 @@ function partes(dim: Dim, s: Space): [string, string, number][] {
 
 /**
  * Nodos de la jerarquía con sus hijos. `spaces` ya viene filtrado por todo lo demás (no por esta jerarquía);
- * `grupos` limita a las personas de esos grupos. En Vicerrectoría › Dirección las personas cuentan en la de la base
- * de colaboradores (su equipo); en las otras dos, donde está su espacio.
+ * `grupos` limita a las personas de esos grupos. Una persona cuenta si su nivel tiene espacios visibles. En
+ * Vicerrectoría › Dirección cuenta en la de su fila de la capa «Empleados»; en Edificio › Nivel, en su nivel; en
+ * Categoría › Tipo de espacio, en el de su espacio si se conoce (granular) y si no en «Sin dato».
  */
 export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<string>): Nodo[] {
   const P = new Map<string, Nodo & { m: Map<string, Nodo> }>()
@@ -52,9 +54,7 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
     }
     return [a, b] as const
   }
-  const g = new Set<string>()
   for (const s of spaces) {
-    g.add(s.guid)
     for (const [p, h, w] of partes(dim, s)) {
       const [a, b] = nodo(p, h)
       if (s.cuentaArea) {
@@ -65,14 +65,18 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
       b.puestos += s.puestos * w
     }
   }
-  for (const x of people) {
-    if (!x.enAlcance || !x.sp || !g.has(x.sp.guid) || (grupos?.size && !grupos.has(x.grupo))) continue
+  // una persona cuenta si su nivel tiene espacios visibles (ver personasVisibles), una sola vez
+  const niveles = nivelesVisibles(spaces)
+  for (const x of personasVisibles(spaces, people, grupos, niveles)) {
+    const s = niveles.get(x.nivelClave)!
     const [p, h] =
       dim === 'organizacion'
         ? [x.vicerrectoria || SIN_DATO, x.direccion || SIN_DATO]
         : dim === 'edificio'
-        ? [x.sp.edificio, x.sp.nivel || SIN_DATO]
-        : [x.sp.categoria, x.sp.nombre || SIN_DATO]
+        ? [s.edificio, s.nivel || SIN_DATO]
+        : x.sp
+        ? [x.sp.categoria, x.sp.nombre || SIN_DATO]
+        : [SIN_DATO, SIN_DATO]
     const [a, b] = nodo(p, h)
     a.personas++
     b.personas++

@@ -1,6 +1,6 @@
 // Comparador de equipos (reunión 2026-12-02 y Fase C del Explorer original): por vicerrectoría o por dirección, cuántas
-// personas hay en cada grupo (administrativo / académico), sus m² y puestos, y sus departamentos al desplegar. Se ordena
-// por cualquier columna, en los dos sentidos: no hay una calificación combinada.
+// personas hay (por grupo: las sub-ramas de la capa «Empleados»), sus m² y puestos. Se ordena por cualquier columna, en
+// los dos sentidos: no hay una calificación combinada.
 import { useMemo, useState } from 'react'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
@@ -12,6 +12,21 @@ import { Estado, Icon, Section, Segmented } from '../controls.tsx'
 type Orden = 'personas' | 'area' | 'puestos' | 'dens' | 'ppp' | 'flot' | 'colab' | 'edif' | 'pv' | 'nombre'
 
 /** Valor de cada columna para ordenar (null = sin dato: siempre al final). */
+/** Los dos grupos con más personas llevan color; el resto se junta en «Otros grupos». */
+const COLOR_GRUPO = ['var(--grp-1)', 'var(--grp-2)']
+const COLOR_OTROS = 'var(--ink-tertiary)'
+const etiquetaGrupo = (g: string) => g || 'Sin grupo'
+
+interface Tramo { nombre: string; n: number; color: string }
+
+/** Personas de una fila por grupo: los dos principales (en el orden global) y «Otros grupos». */
+function tramos(grupos: Record<string, number>, principales: string[]): Tramo[] {
+  const out: Tramo[] = principales.map((g, i) => ({ nombre: etiquetaGrupo(g), n: grupos[g] ?? 0, color: COLOR_GRUPO[i] }))
+  const otros = Object.entries(grupos).filter(([g]) => !principales.includes(g)).reduce((t, [, n]) => t + n, 0)
+  if (otros) out.push({ nombre: 'Otros grupos', n: otros, color: COLOR_OTROS })
+  return out.filter((t) => t.n > 0)
+}
+
 const VALOR: Record<Exclude<Orden, 'nombre'>, (r: FilaEquipo) => number | null> = {
   personas: (r) => r.personas,
   area: (r) => r.area,
@@ -42,7 +57,11 @@ export function VicerrectoriasPanel() {
   })
   const maxP = Math.max(...filas.map((r) => r.personas), 1)
   const maxA = Math.max(...filas.map((r) => r.area), 1)
-  const tot = filas.reduce((t, r) => ({ personas: t.personas + r.personas, admin: t.admin + r.admin, acad: t.acad + r.acad }), { personas: 0, admin: 0, acad: 0 })
+  const tot = filas.reduce((t, r) => t + r.personas, 0)
+  // grupos de todo el comparador: los dos con más personas llevan color
+  const porGrupo: Record<string, number> = {}
+  for (const r of filas) for (const [g, n] of Object.entries(r.grupos)) porGrupo[g] = (porGrupo[g] ?? 0) + n
+  const principales = Object.entries(porGrupo).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 2).map(([g]) => g)
 
   return (
     <>
@@ -51,7 +70,7 @@ export function VicerrectoriasPanel() {
         id="h-vr"
         aside={
           <span className="num text-caption text-ink-secondary">
-            {filas.length} {nivel === 'vicerrectoria' ? 'vicerrectorías' : 'direcciones'} · {fmt(tot.personas)} personas
+            {filas.length} {nivel === 'vicerrectoria' ? 'vicerrectorías' : 'direcciones'} · {fmt(tot)} personas
           </span>
         }
       >
@@ -111,24 +130,23 @@ export function VicerrectoriasPanel() {
           />
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-secondary" aria-label="Leyenda">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: 'var(--grp-admin)' }} /> Administrativos {fmt(tot.admin)}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: 'var(--grp-acad)' }} /> Académicos {fmt(tot.acad)}
-          </span>
+          {tramos(porGrupo, principales).map((t) => (
+            <span key={t.nombre} className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: t.color }} /> {t.nombre} {fmt(t.n)}
+            </span>
+          ))}
           <span className="flex items-center gap-1.5">
             <span className="h-1.5 w-2.5 rounded-[2px] bg-ink-tertiary" /> m² de sus espacios
           </span>
         </div>
         <ul className="divide-y divide-separator">
           {orden_.map((r) => (
-            <FilaVR key={r.equipo} r={r} nivel={nivel} maxP={maxP} maxA={maxA} color={pal.get(r.padres[0] ?? '')} />
+            <FilaVR key={r.equipo} r={r} nivel={nivel} maxP={maxP} maxA={maxA} color={pal.get(r.padres[0] ?? '')} principales={principales} />
           ))}
         </ul>
         <p className="mt-3 text-caption text-ink-secondary">
-          Cada columna se ordena por separado; no hay una calificación combinada. Las personas cuentan en la {nivel === 'vicerrectoria' ? 'vicerrectoría' : 'dirección'} de la
-          base de colaboradores. El área y los puestos son los de los espacios marcados con ese equipo en el modelo
+          Cada columna se ordena por separado; no hay una calificación combinada. Las personas cuentan en la {nivel === 'vicerrectoria' ? 'vicerrectoría' : 'dirección'} de su
+          fila de la capa Empleados, si su edificio y nivel tienen espacios visibles. El área y los puestos son los de los espacios marcados con ese equipo en el modelo
           {nivel === 'direccion' ? ' (el color es el de su vicerrectoría)' : ''}{p.compartidos === 'completo' ? '; un espacio compartido cuenta completo en cada una (los totales no se suman)' : '; un espacio compartido se reparte en partes iguales'}.
         </p>
       </Section>
@@ -136,8 +154,9 @@ export function VicerrectoriasPanel() {
   )
 }
 
-function FilaVR({ r, nivel, maxP, maxA, color }: { r: FilaEquipo; nivel: NivelEquipo; maxP: number; maxA: number; color?: string }) {
-  const [abierta, setAbierta] = useState(false)
+function FilaVR({ r, nivel, maxP, maxA, color, principales }: { r: FilaEquipo; nivel: NivelEquipo; maxP: number; maxA: number; color?: string; principales: string[] }) {
+  const tr = tramos(r.grupos, principales)
+  const resumenGrupos = tr.map((t) => `${fmt(t.n)} ${t.nombre}`).join(', ')
   const p = useApp((s) => s.params)
   const f = useApp((s) => s.filtros)
   const st = estadoPpp(r.pInd, r.puestos, p)
@@ -163,16 +182,17 @@ function FilaVR({ r, nivel, maxP, maxA, color }: { r: FilaEquipo; nivel: NivelEq
           <b className="text-label text-ink">{fmt(r.personas)}</b> personas · <b className="text-label text-ink">{fmt(r.area)}</b> m²
         </span>
       </div>
-      {/* personas: barra apilada admin / académico (2px de separación); debajo, los m² de sus espacios */}
+      {/* personas: barra apilada por grupo (2px de separación); debajo, los m² de sus espacios */}
       <div className="mt-1.5 flex items-center gap-2">
-        <div className="flex h-3 flex-1" role="img" aria-label={`${r.personas} personas: ${r.admin} administrativos, ${r.acad} académicos`}>
+        <div className="flex h-3 flex-1" role="img" aria-label={`${r.personas} personas${resumenGrupos ? `: ${resumenGrupos}` : ''}`}>
           <div style={{ width: `${(100 * r.personas) / maxP}%` }} className="flex h-full gap-[2px]">
-            {r.admin > 0 && <span className={`h-full ${r.acad ? '' : 'rounded-r-bar'}`} style={{ flex: r.admin, background: 'var(--grp-admin)' }} title={`${r.admin} administrativos`} />}
-            {r.acad > 0 && <span className="h-full rounded-r-bar" style={{ flex: r.acad, background: 'var(--grp-acad)' }} title={`${r.acad} académicos`} />}
+            {tr.map((t, i) => (
+              <span key={t.nombre} className={`h-full ${i === tr.length - 1 ? 'rounded-r-bar' : ''}`} style={{ flex: t.n, background: t.color }} title={`${fmt(t.n)} ${t.nombre}`} />
+            ))}
           </div>
         </div>
-        <span className="num w-[6.5rem] shrink-0 whitespace-nowrap text-right text-caption" title="administrativos / académicos">
-          {fmt(r.admin)} adm. / {fmt(r.acad)} acad.
+        <span className="num w-[6.5rem] shrink-0 truncate whitespace-nowrap text-right text-caption" title={resumenGrupos}>
+          {tr.map((t) => fmt(t.n)).join(' / ')}
         </span>
       </div>
       <div className="mt-1 flex items-center gap-2">
@@ -195,49 +215,15 @@ function FilaVR({ r, nivel, maxP, maxA, color }: { r: FilaEquipo; nivel: NivelEq
           {pct(r.porValidar, r.espacios)} por validar
         </span>
         <span title={r.edificios.join(', ')}>
-          {r.edificios.length} edif. · {r.departamentos.length} deptos.
+          {r.edificios.length} edif.
           {r.compartidos > 0 && ` · ${r.compartidos} esp. compartidos`}
         </span>
         <span className="ml-auto flex gap-1">
           <button onClick={verEnModelo} aria-pressed={on} className={`pressable rounded-control px-2 py-1 font-medium ${on ? 'bg-ink text-on-ink' : 'text-ink hover:bg-hover'}`}>
             {on ? 'Quitar filtro' : 'Ver en el modelo'}
           </button>
-          <button onClick={() => setAbierta(!abierta)} aria-expanded={abierta} className="pressable flex items-center gap-1 rounded-control px-2 py-1 font-medium text-ink hover:bg-hover">
-            Departamentos
-            <span className={`transition ${abierta ? 'rotate-180' : ''}`}>
-              <Icon name="chevron" size={12} />
-            </span>
-          </button>
         </span>
       </div>
-      {abierta && (
-        <div className="mt-2 overflow-x-auto">
-        <table className="num w-full min-w-[22rem] text-caption">
-          <thead className="text-ink-secondary">
-            <tr>
-              <th className="py-1 text-left font-medium">Departamento</th>
-              <th className="text-right font-medium">Personas</th>
-              <th className="text-right font-medium">Admin.</th>
-              <th className="text-right font-medium">Acad.</th>
-              <th className="text-right font-medium">Flot.</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-separator">
-            {r.departamentos.map((d) => (
-              <tr key={d.nombre}>
-                <td className="max-w-[14rem] truncate py-1 pr-2" title={`${d.nombre}${d.direccion ? ` · ${d.direccion}` : ''}`}>
-                  {d.nombre}
-                </td>
-                <td className="text-right font-medium">{d.personas}</td>
-                <td className="text-right">{d.admin}</td>
-                <td className="text-right">{d.acad}</td>
-                <td className="text-right">{d.flotantes}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      )}
     </li>
   )
 }

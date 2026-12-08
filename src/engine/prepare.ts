@@ -1,5 +1,5 @@
 // Aplica los parámetros de la calculadora a los datos crudos: correcciones, regla de salas, validación,
-// puestos, capacidad, tipología, niveles y el cruce de personas con espacios. Puro: Dataset + Params → Prepared.
+// puestos, capacidad, tipología, niveles y el cruce de personas (capa «Empleados») con espacios. Puro: Dataset + Params → Prepared.
 import { NIVELES, ETIQUETA_NIVEL, ORDEN_NIVELES, type Correccion, type Params } from './params.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from './geometry.ts'
 import type { Building, Dataset, Person, RawSpace, Space } from './types.ts'
@@ -8,8 +8,6 @@ export interface Prepared {
   spaces: Space[]
   people: Person[]
   buildings: Building[]
-  /** Personas ligadas por GUID y por ID (cuando el GUID de la base ya no existe en el modelo). */
-  ligas: { guid: number; id: number; sinEspacio: number }
 }
 
 const ESPECIAL = new Set(['Por validar', 'No aplica', 'Compartido', ''])
@@ -183,8 +181,9 @@ export function prepare(d: Dataset, p: Params): Prepared {
       capacidad,
       tris: r.tris,
       edges: r.edges,
+      nivelClave: `${edificio}|${nivel}`,
+      gruposNivel: [],
       nCuarto: 0,
-      nAM: 0,
       gente: [],
       texto: `${id} ${nombre} ${direccion} ${vicerrectoria}`.toLowerCase(),
     }
@@ -200,44 +199,28 @@ export function prepare(d: Dataset, p: Params): Prepared {
   for (const l of ords.values()) l.sort((x, y) => x - y)
   for (const s of spaces) s.rank = ords.get(s.edificio)!.indexOf(s.nivelOrden)
 
-  // personas → espacios: por GUID; si no existe y ligarPorId, por ID de espacio (y edificio si el ID se repite)
+  // personas (capa «Empleados») → espacios granulares: `sp` es el primero que existe; cada persona entra en `gente`
+  // de CADA espacio suyo (cuenta en el nCuarto de cada uno, pero una sola vez en los totales)
   const byGuid = new Map(spaces.map((s) => [s.guid, s]))
-  const byId = new Map<string, Space[]>()
-  for (const s of spaces) byId.set(s.id, [...(byId.get(s.id) ?? []), s])
-  const alcance = new Set(p.alcanceIncluido)
-  const ligas = { guid: 0, id: 0, sinEspacio: 0 }
+  const gruposNivel = new Map<string, Set<string>>()
   const people: Person[] = d.people.map((r) => {
-    let sp: Space | null = null
-    let liga: Person['liga'] = null
-    if (r.guid && byGuid.has(r.guid)) {
-      sp = byGuid.get(r.guid)!
-      liga = 'guid'
-    } else if (p.ligarPorId && r.idEspacio) {
-      let c = byId.get(r.idEspacio) ?? []
-      if (c.length > 1) c = c.filter((s) => s.edificio === r.edificio)
-      // ID repetido (p. ej. una pieza sin cara inferior): el que tiene huella; si siguen varios, el de mayor área
-      if (c.length > 1) c = c.filter((s) => s.area > 0).sort((x, y) => y.area - x.area).slice(0, 1)
-      if (c.length === 1) {
-        sp = c[0]
-        liga = 'id'
-      }
-    }
-    const enAlcance = alcance.has(r.alcance)
-    if (enAlcance) {
-      if (liga === 'guid') ligas.guid++
-      else if (liga === 'id') ligas.id++
-      else ligas.sinEspacio++
-    }
-    return { ...r, sp, liga, enAlcance, errorUbicacion: r.observacion.startsWith('Error de ubicación') }
+    const sp = r.espacios.map((g) => byGuid.get(g)).find((s) => s !== undefined) ?? null
+    return { ...r, sp }
   })
-  for (const per of people) if (per.enAlcance && per.sp) per.sp.gente.push(per)
+  for (const per of people) {
+    for (const g of new Set(per.espacios)) byGuid.get(g)?.gente.push(per)
+    if (per.grupo) {
+      const l = gruposNivel.get(per.nivelClave) ?? new Set<string>()
+      l.add(per.grupo)
+      gruposNivel.set(per.nivelClave, l)
+    }
+  }
   for (const s of spaces) {
-    const cu = s.gente.filter((x) => !x.errorUbicacion)
-    s.nCuarto = cu.length
-    s.nAM = cu.filter((x) => x.confianza === 'Alta' || x.confianza === 'Media').length
+    s.nCuarto = s.gente.length
+    s.gruposNivel = [...(gruposNivel.get(s.nivelClave) ?? [])].sort((a, b) => a.localeCompare(b, 'es'))
   }
 
-  return { spaces, people, buildings: buildingsOf(d, spaces), ligas }
+  return { spaces, people, buildings: buildingsOf(d, spaces) }
 }
 
 /**

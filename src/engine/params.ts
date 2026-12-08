@@ -38,10 +38,6 @@ export interface Params {
   /** IDs de zonas contenedoras: ni área ni asientos. */
   zonasContenedoras: string[]
 
-  /** Valores de Alcance de la base que cuentan como personas (criterio: personas con espacio identificado). */
-  alcanceIncluido: string[]
-  /** Si una persona sin GUID válido se liga por ID de espacio + edificio (cuando el modelo se regeneró y los GUID cambiaron). */
-  ligarPorId: boolean
   /** Espacios de varios equipos: completo en cada equipo, o repartido en partes iguales. */
   compartidos: 'completo' | 'repartido'
 
@@ -109,8 +105,6 @@ export const DEFAULTS: Params = {
   catExcluidas: ['Fuera de análisis'],
   zonasContenedoras: [],
 
-  alcanceIncluido: ['En alcance'],
-  ligarPorId: true,
   compartidos: 'completo',
 
   holgura: 1.25,
@@ -149,6 +143,9 @@ export const ordenNivel = (n: string) => {
 
 /** Orden natural de los edificios en tablas y filtros: 2 < 10 < A. */
 export const ordenEdificios = (a: string, b: string): number => a.localeCompare(b, 'es', { numeric: true })
+
+/** Llaves de parámetros que ya no existen (archivos de proyecto viejos): se ignoran al cargar. */
+export const PARAMS_RETIRADOS = ['alcanceIncluido', 'ligarPorId'] as const
 
 /** Copia profunda de los parámetros (para editarlos sin tocar los por defecto). */
 export const cloneParams = (p: Params): Params => JSON.parse(JSON.stringify(p)) as Params

@@ -23,26 +23,25 @@ export interface RawSpace {
   sinGeometria: boolean
 }
 
-/** Una persona de la base de colaboradores (anonimizada). */
+/**
+ * Una persona de la capa «Empleados» (una fila de conteo con nivel): de qué edificio y nivel es y, si se sabe, en
+ * qué espacios está (granular). Sale del resultado aprobado de la liga de conteo (engine/datos/personas.ts).
+ */
 export interface RawPerson {
-  persona: string
+  /** Llave de fila del Excel. */
+  llave: string
+  /** Nombre de la sub-rama de la fila (si está en varias, la primera según el orden del proyecto). */
   grupo: string
-  cdDirectivo: string
-  vicerrectoria: string
-  direccion: string
-  departamento: string
   edificio: string
   nivel: string
-  tipoEspacioBase: string
-  tipoUso: string
-  alcance: string
-  motivoAlcance: string
-  idEspacio: string
-  guid: string
-  metodo: string
-  confianza: string
+  /** Clave del nivel: valores de las llaves de la liga unidos con '|' (p. ej. «6|N3»), la de ResultadoConteo.niveles. */
+  nivelClave: string
   flotante: boolean
-  observacion: string
+  tipoUso: string
+  vicerrectoria: string
+  direccion: string
+  /** guids de los espacios granulares (vacío: solo se sabe el nivel). */
+  espacios: string[]
 }
 
 /** Polilínea cerrada de la base de un edificio (DWG/DXF), en coordenadas de MUNDO (las del .3dm). */
@@ -64,7 +63,7 @@ export interface Dataset {
   contexto?: Contexto | null
   /** Origen local = centro de la caja de las huellas, en coordenadas de mundo. */
   origin: [number, number]
-  fuentes: { modelo?: string; bases?: string; colaboradores?: string }
+  fuentes: { modelo?: string; bases?: string }
   avisos: string[]
 }
 
@@ -108,20 +107,20 @@ export interface Space {
   capacidad: number | null
   tris: number[]
   edges: number[]
-  /** Personas del cuarto (sin errores de ubicación). */
+  /** Clave de su nivel para la capa «Empleados»: «edificio|nivel» (el código crudo del nivel, no la etiqueta). */
+  nivelClave: string
+  /** Grupos (sub-ramas) con personas en su nivel: el filtro «grupo» deja los espacios de esos niveles. */
+  gruposNivel: string[]
+  /** Personas ubicadas en el espacio (granulares). */
   nCuarto: number
-  /** Personas del cuarto con confianza Alta/Media. */
-  nAM: number
+  /** Las personas ubicadas en el espacio (granulares). */
   gente: Person[]
   texto: string
 }
 
 export interface Person extends RawPerson {
+  /** El primer espacio granular que existe en el modelo; null si es flotante o solo se sabe su nivel. */
   sp: Space | null
-  /** Cómo se ligó a su espacio: por GUID o por ID de espacio + edificio. */
-  liga: 'guid' | 'id' | null
-  errorUbicacion: boolean
-  enAlcance: boolean
 }
 
 export interface Building {

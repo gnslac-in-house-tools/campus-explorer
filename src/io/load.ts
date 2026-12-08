@@ -51,7 +51,7 @@ export function dataset(p: Partes): Dataset | null {
   if (p.bases && !p.bases.outlines.length) avisos.push('El archivo de bases no tiene polilíneas cerradas')
   return {
     spaces,
-    // las personas llegan con la capa «Empleados» (siguiente fase)
+    // las personas llegan con la capa «Empleados» (state/store.ts: conCapas)
     people: [],
     outlines,
     plantas: plantasLocales(p.plantas, origin),

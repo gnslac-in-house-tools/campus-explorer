@@ -10,6 +10,7 @@ import { ordenEdificios } from '../../engine/params.ts'
 import { colorResaltado, edificioVar, esquema, nombreEdificio } from '../colors.ts'
 import { Segmented } from '../controls.tsx'
 import { fmt } from '../../engine/format.ts'
+import { nivelesVisibles, personasVisibles } from '../../engine/metrics.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from '../../engine/geometry.ts'
 import type { Building, Space } from '../../engine/types.ts'
 import { CAPAS_PLANTA, type CapaPlanta } from '../../io/plantas.ts'
@@ -134,7 +135,7 @@ function CapasContexto({ d, u }: { d: Record<CapaContexto, string>; u: number })
 }
 
 export function Plan2D() {
-  const { pr, vis, visibles } = useVista()
+  const { pr, vis, visibles, grupos } = useVista()
   const data = useApp((s) => s.data)
   const filtros = useApp((s) => s.filtros)
   const planta = useApp((s) => s.planta)
@@ -190,11 +191,13 @@ export function Plan2D() {
       e.espacios++
       if (s.cuentaArea) e.area += s.area
       e.puestos += s.puestos
-      e.personas += s.nCuarto
       m.set(s.edificio, e)
     }
+    // personas: las de los niveles con espacios visibles (la misma regla que los KPIs)
+    const niveles = nivelesVisibles(vis)
+    for (const x of personasVisibles(vis, pr.people, grupos, niveles)) m.get(niveles.get(x.nivelClave)!.edificio)!.personas++
     return m
-  }, [vis])
+  }, [vis, pr, grupos])
 
   // niveles de los edificios aislados; por defecto el que tiene más espacios
   const niveles = useMemo(() => {

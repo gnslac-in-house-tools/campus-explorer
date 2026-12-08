@@ -1,7 +1,7 @@
 // Estado de la app: la carpeta abierta y lo que se leyó de ella, parámetros de la calculadora (que viven en el
 // archivo de proyecto), filtros, selección y vista.
 import { create } from 'zustand'
-import { DEFAULTS, cloneParams, type Params } from '../engine/params.ts'
+import { DEFAULTS, PARAMS_RETIRADOS, cloneParams, type Params } from '../engine/params.ts'
 import { dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../io/load.ts'
 import { clasificar, type Carpeta, type Clasificados } from '../io/carpeta.ts'
 import { readBases } from '../io/readDrawing.ts'
@@ -10,6 +10,8 @@ import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
 import type { Proyecto } from '../engine/datos/proyecto.ts'
 import { aplicarLigas } from '../engine/datos/capas.ts'
+import { personasDelProyecto } from '../engine/datos/personas.ts'
+import type { Tabla } from '../engine/datos/tabla.ts'
 import { useProyecto } from './proyecto.ts'
 import { guardarVista, vistaGuardada } from './guardado.ts'
 
@@ -37,11 +39,17 @@ export interface Resaltado { ligados: Set<string>; sinFila: Set<string> }
 /** El asistente de liga abierto: para qué sub-rama y, si se revisa, qué liga. */
 export interface AsistenteAbierto { subrama: string; liga: string | null }
 
-/** El dataset con las capas de características aprobadas del proyecto (en su orden; gana la posterior). */
-export function conCapas(d: Dataset | null, p: Proyecto): Dataset | null {
+/**
+ * El dataset con las capas aprobadas del proyecto: las de características sobre los espacios (en su orden; gana la
+ * posterior) y la de conteo («Empleados») como personas. Sin cambios, el mismo dataset.
+ */
+export function conCapas(d: Dataset | null, p: Proyecto, tablas: Record<string, Tabla>): Dataset | null {
   if (!d) return null
   const spaces = aplicarLigas(d.spaces, p.ligas, p.capas)
-  return spaces === d.spaces ? d : { ...d, spaces }
+  const people = personasDelProyecto(p, tablas)
+  const mismasPersonas = people.length === 0 && (d.people ?? []).length === 0
+  if (spaces === d.spaces && mismasPersonas) return d
+  return { ...d, spaces, people: mismasPersonas ? d.people : people }
 }
 
 /** Lectura del modelo y lo demás de la carpeta. */
@@ -61,7 +69,7 @@ interface State {
   partes: Partes
   /** Lo que se leyó de la carpeta, sin capas. */
   dataSinCapas: Dataset | null
-  /** `dataSinCapas` con las capas de características aprobadas: lo que leen el tablero, el 3D y la planta. */
+  /** `dataSinCapas` con las capas aprobadas (características y personas): lo que leen el tablero, el 3D y la planta. */
   data: Dataset | null
   /** Huella del modelo leído (ver huellaModelo). */
   huellaModelo: string | null
@@ -134,8 +142,16 @@ async function leerJson<T>(c: Carpeta, nombre: string): Promise<T> {
   return JSON.parse(new TextDecoder().decode(await c.leer(nombre))) as T
 }
 
-/** Los parámetros del proyecto completados con los por defecto (un archivo viejo puede no traer todos). */
-const paramsDe = (p: Params | null): Params => (p ? { ...cloneParams(DEFAULTS), ...p } : cloneParams(DEFAULTS))
+/**
+ * Los parámetros del proyecto completados con los por defecto (un archivo viejo puede no traer todos). Las llaves
+ * retiradas de un archivo viejo se ignoran.
+ */
+function paramsDe(p: Params | null): Params {
+  if (!p) return cloneParams(DEFAULTS)
+  const out: Params = { ...cloneParams(DEFAULTS), ...p }
+  for (const k of PARAMS_RETIRADOS) delete (out as unknown as Record<string, unknown>)[k]
+  return out
+}
 
 export const useApp = create<State>((set, get) => {
   /** Después de saber qué modelo usar: la madre si falta y la lectura del modelo. */
@@ -269,7 +285,7 @@ export const useApp = create<State>((set, get) => {
         set({
           partes,
           dataSinCapas: base,
-          data: conCapas(base, useProyecto.getState().h.presente),
+          data: conCapas(base, useProyecto.getState().h.presente, useProyecto.getState().tablas),
           huellaModelo: huella,
           carga: { estado: 'ok', mensaje: elegidos.modelo },
         })
@@ -328,13 +344,14 @@ export const useApp = create<State>((set, get) => {
 })
 
 // los parámetros y las capas siguen al proyecto: al abrir, al cambiar, al deshacer y al recargar la versión de otra
-// persona
+// persona. Las personas leen además las tablas (tipo de uso, vicerrectoría y dirección de cada fila).
 useProyecto.subscribe((s, antes) => {
   const p = s.h.presente.parametros
   if (p !== antes.h.presente.parametros) useApp.setState({ params: paramsDe(p) })
-  const { ligas, capas } = s.h.presente
-  if (ligas !== antes.h.presente.ligas || capas !== antes.h.presente.capas) {
-    useApp.setState((a) => ({ data: conCapas(a.dataSinCapas, s.h.presente) }))
+  const a = s.h.presente
+  const b = antes.h.presente
+  if (a.ligas !== b.ligas || a.capas !== b.capas || a.subramas !== b.subramas || a.ramas !== b.ramas || a.madres !== b.madres || s.tablas !== antes.tablas) {
+    useApp.setState((x) => ({ data: conCapas(x.dataSinCapas, a, s.tablas) }))
   }
 })
 

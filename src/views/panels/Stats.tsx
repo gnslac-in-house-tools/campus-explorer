@@ -232,7 +232,7 @@ export function Stats() {
 
       <p className="mt-2 text-caption text-ink-secondary">
         Clic en un elemento: {nivel === 0 ? `entra a ${dim.padre.toLowerCase()} y filtra el tablero` : 'lo elige y filtra el tablero'} · Ctrl/⌘ + clic: suma varios · % = parte del área mostrada
-        {st.dim === 'organizacion' && '. Un espacio compartido se reparte en partes iguales; las personas cuentan en la vicerrectoría y dirección de la base de colaboradores'}
+        {st.dim === 'organizacion' && '. Un espacio compartido se reparte en partes iguales; las personas cuentan en la vicerrectoría y dirección de su fila de la capa Empleados'}
         .
       </p>
     </section>

@@ -17,13 +17,12 @@ const useEspacio = () => {
   return sel ? pr.spaces.find((x) => x.guid === sel) ?? null : null
 }
 
-/** Lectura persona : puesto del cuarto (misma regla que el original: con dato confirmado o con estimados). */
+/** Lectura persona : puesto del cuarto, con las personas ubicadas en el espacio (granulares). */
 function lectura(s: Space): { texto: string; tono?: 'crit' | 'warn' } | null {
   if (s.puestos > 0 && s.nCuarto > 0) {
     const r = s.nCuarto / s.puestos
-    if (s.nAM > s.puestos)
-      return { texto: `Más personas que puestos con dato confirmado (${s.nAM} con confianza Alta/Media para ${s.puestos} puestos): comparten puestos o se turnan. Es un hallazgo, no un error.`, tono: 'crit' }
-    if (r > 1) return { texto: 'Más personas que puestos, pero incluye personas con confianza Baja (estimadas). No se afirma sobrecupo en este cuarto: usa los totales por equipo, edificio o nivel.', tono: 'warn' }
+    if (s.nCuarto > s.puestos)
+      return { texto: `Más personas ubicadas en el espacio que puestos (${s.nCuarto} para ${s.puestos}): comparten puestos o se turnan. Es un hallazgo, no un error.`, tono: 'crit' }
     return { texto: r < 0.8 ? 'Holgura: 1 : 1.25 o más (puestos por persona).' : 'Equilibrio: entre 1 : 1 y 1 : 1.25.' }
   }
   if (s.puestosPorValidar) return { texto: 'Número de asientos Por validar: los puestos cuentan 0 hasta validarse.', tono: 'warn' }
@@ -88,11 +87,15 @@ function Caracteristicas({ guid }: { guid: string }) {
 export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React.PointerEvent) => void }) {
   const set = useApp((x) => x.set)
   const pv = s.validacion === 'Por validar'
-  const enCuarto = s.gente.filter((p) => !p.errorUbicacion)
-  const nErr = s.gente.length - enCuarto.length
-  const nFlot = enCuarto.filter((p) => p.flotante).length
-  const conf = { Alta: 0, Media: 0, Baja: 0 } as Record<string, number>
-  for (const p of enCuarto) if (p.confianza in conf) conf[p.confianza]++
+  const { pr } = useVista()
+  // las personas del nivel (capa «Empleados»): casi todas se conocen solo por nivel, no por espacio
+  const delNivel = useMemo(() => pr.people.filter((p) => p.nivelClave === s.nivelClave), [pr, s.nivelClave])
+  const flotNivel = delNivel.filter((p) => p.flotante).length
+  const porGrupo = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of s.gente) m.set(p.grupo || 'Sin grupo', (m.get(p.grupo || 'Sin grupo') ?? 0) + 1)
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'))
+  }, [s.gente])
   const lect = lectura(s)
   const geoRevisar = s.area < 1
   const compartido = s.vrT.length > 1 || s.dirT.length > 1
@@ -146,7 +149,7 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
             'Huella en planta (área programada neta)',
           )}
           {dato('Puestos', fmt(s.puestos), 'Reglas de puestos por tipo de espacio')}
-          {dato('Pers. : puesto', s.puestos > 0 ? (s.nCuarto ? ratio(s.nCuarto, s.puestos) : '0 pers.') : '—', 'Personas del cuarto (sin errores de ubicación) : puestos, normalizado a 1 persona')}
+          {dato('Pers. : puesto', s.puestos > 0 ? (s.nCuarto ? ratio(s.nCuarto, s.puestos) : '0 pers.') : '—', 'Personas ubicadas en el espacio : puestos, normalizado a 1 persona')}
         </div>
         {lect && (
           <p className="mt-2 rounded-control border-l-[3px] bg-panel-sunken px-2.5 py-1.5 text-caption" style={{ borderColor: lect.tono ? TONO[lect.tono] : 'var(--st-good)' }}>
@@ -184,23 +187,14 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
           </>
         )}
 
-        <h3 className="eyebrow mt-3">Personas asignadas (en alcance)</h3>
+        <h3 className="eyebrow mt-3">Personas ubicadas en el espacio</h3>
         {s.gente.length ? (
           <>
             <div className="mt-1">
-              <Barra label="Administrativo" n={enCuarto.filter((p) => p.grupo === 'Administrativo').length} total={enCuarto.length} />
-              <Barra label="Profesor" n={enCuarto.filter((p) => p.grupo === 'Profesor').length} total={enCuarto.length} />
+              {porGrupo.map(([g, n]) => (
+                <Barra key={g} label={g} n={n} total={s.gente.length} />
+              ))}
             </div>
-            <div className="mt-2 text-caption text-ink-secondary">Por confianza</div>
-            <div>
-              <Barra label="Alta · ID exacto" n={conf.Alta} total={enCuarto.length} />
-              <Barra label="Media · padre" n={conf.Media} total={enCuarto.length} />
-              <Barra label="Baja · estimado" n={conf.Baja} total={enCuarto.length} />
-            </div>
-            <p className="mt-1.5 text-caption text-ink-secondary">
-              Flotantes: {nFlot} de {enCuarto.length}
-              {nErr > 0 && <span style={{ color: 'var(--st-crit)' }}> · {nErr} con error de ubicación (no cuentan en este cuarto)</span>}
-            </p>
             <details className="mt-1.5 text-caption">
               <summary className="cursor-pointer font-medium">
                 Ver {s.gente.length} persona{s.gente.length === 1 ? '' : 's'}
@@ -208,23 +202,19 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
               <table className="mt-1 w-full border-collapse">
                 <thead>
                   <tr className="text-left text-ink-secondary">
-                    <th className="py-1 pr-2 font-medium">Persona</th>
+                    <th className="py-1 pr-2 font-medium">Fila</th>
                     <th className="py-1 pr-2 font-medium">Grupo</th>
-                    <th className="py-1 pr-2 font-medium">Confianza</th>
+                    <th className="py-1 pr-2 font-medium">Tipo de uso</th>
                     <th className="py-1 font-medium">Nota</th>
                   </tr>
                 </thead>
                 <tbody>
                   {s.gente.map((p, i) => (
-                    <tr key={`${p.persona}-${i}`} className="border-t border-separator align-top">
-                      <td className="num py-1 pr-2">{p.persona}</td>
-                      <td className="py-1 pr-2">{p.grupo}</td>
-                      <td className="py-1 pr-2">{p.confianza}</td>
-                      <td className="py-1 text-ink-secondary">
-                        {[p.flotante && 'Flotante', p.errorUbicacion && p.observacion, p.nivel && p.nivel !== s.nivel && `Nivel en base: ${p.nivel}`, p.tipoUso === 'Compartido' && 'Uso compartido']
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </td>
+                    <tr key={`${p.llave}-${i}`} className="border-t border-separator align-top">
+                      <td className="num py-1 pr-2">{p.llave}</td>
+                      <td className="py-1 pr-2">{p.grupo || '—'}</td>
+                      <td className="py-1 pr-2">{p.tipoUso || '—'}</td>
+                      <td className="py-1 text-ink-secondary">{p.espacios.length > 1 ? `También en otros ${p.espacios.length - 1} espacio${p.espacios.length === 2 ? '' : 's'}` : ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -232,8 +222,12 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
             </details>
           </>
         ) : (
-          <p className="mt-1 text-caption text-ink-secondary">Sin personas asignadas.</p>
+          <p className="mt-1 text-caption text-ink-secondary">Sin personas ubicadas en este espacio.</p>
         )}
+        <p className="mt-1.5 text-caption text-ink-secondary">
+          En el nivel ({nombreEdificio(s.edificio)} · {s.nivel}): {fmt(delNivel.length)} persona{delNivel.length === 1 ? '' : 's'} de la capa Empleados
+          {delNivel.length > 0 && `, ${fmt(flotNivel)} flotante${flotNivel === 1 ? '' : 's'}`}.
+        </p>
         <p className="mt-3 border-t border-separator pt-2 text-caption text-ink-tertiary">Área programada neta. «Persona : puesto» no mide el uso real: no hay datos de asistencia.</p>
       </div>
     </>

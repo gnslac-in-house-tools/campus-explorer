@@ -9,7 +9,7 @@ import { CATEGORIAS, type Referencia } from '../../engine/params.ts'
 import type { ReglaPuesto } from '../../engine/types.ts'
 import { fmt } from '../../engine/format.ts'
 import { catVar } from '../colors.ts'
-import { Chip, Icon } from '../controls.tsx'
+import { Icon } from '../controls.tsx'
 import { useProyecto } from '../../state/proyecto.ts'
 
 
@@ -62,7 +62,6 @@ export function Calculadora() {
         <Formulas />
         <Categorias />
         <Puestos />
-        <Personas />
         <Umbrales />
         <Correcciones />
         <ValidacionArea />
@@ -285,48 +284,6 @@ function Puestos() {
         </tbody>
       </table>
       </div>
-    </Bloque>
-  )
-}
-
-/* ---------------- Personas ---------------- */
-
-function Personas() {
-  const p = useApp((s) => s.params)
-  const setParams = useApp((s) => s.setParams)
-  const { pr } = useVista()
-  const alcances = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const x of pr.people) m.set(x.alcance || '(sin dato)', (m.get(x.alcance || '(sin dato)') ?? 0) + 1)
-    return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [pr])
-  return (
-    <Bloque
-      titulo="Personas"
-      nota="Criterio de la reunión: se cuentan solo las personas con oficina o lugar de trabajo identificable. Enfermerías y personal de laboratorio sin oficina quedan fuera («Fuera de alcance» en la base)."
-    >
-      <div className="mb-1 text-caption font-medium">Alcance que cuenta como persona</div>
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {alcances.map(([a, n]) => (
-          <Chip
-            key={a}
-            on={p.alcanceIncluido.includes(a)}
-            count={n}
-            onClick={() => setParams((x) => void (x.alcanceIncluido = x.alcanceIncluido.includes(a) ? x.alcanceIncluido.filter((y) => y !== a) : [...x.alcanceIncluido, a]))}
-          >
-            {a}
-          </Chip>
-        ))}
-      </div>
-      <label className="flex items-start gap-2 text-caption">
-        <input type="checkbox" checked={p.ligarPorId} onChange={(e) => setParams((x) => void (x.ligarPorId = e.target.checked))} className="mt-[2px] h-4 w-4 accent-[var(--ink)]" />
-        <span>
-          Ligar por ID de espacio cuando el GUID de la base ya no existe en el modelo
-          <span className="block text-ink-secondary">
-            Hoy: {fmt(pr.ligas.guid)} por GUID · {fmt(pr.ligas.id)} por ID · {fmt(pr.ligas.sinEspacio)} sin espacio. Útil cuando el modelo se regeneró y los GUID cambiaron.
-          </span>
-        </span>
-      </label>
     </Bloque>
   )
 }

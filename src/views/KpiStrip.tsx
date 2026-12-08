@@ -131,7 +131,7 @@ export function KpiStrip() {
           <Icon name="people" size={mas ? 16 : 14} />
           <div className={`flex min-w-0 ${mas ? 'flex-col' : 'items-baseline gap-2'}`}>
             <span className="eyebrow">Colaboradores</span>
-            <span className="truncate text-caption text-ink-secondary">{mas ? 'personas en alcance · no es asistencia' : 'no es asistencia'}</span>
+            <span className="truncate text-caption text-ink-secondary">{mas ? 'capa Empleados, por nivel · no es asistencia' : 'no es asistencia'}</span>
           </div>
         </div>
         {KPIS_SECUNDARIOS.map((id) => (

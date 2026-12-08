@@ -38,7 +38,7 @@ export const nombreEdificio = (e: string) => (/^(\d+|[A-Z])$/.test(e) ? `Edifici
 /** Las 7 vicerrectorías con más personas en el campus completo toman los 7 tonos; el resto es «Otras». */
 export function paletaVicerrectorias(people: Person[]): Map<string, string> {
   const c = new Map<string, number>()
-  for (const p of people) if (p.enAlcance && p.vicerrectoria) c.set(p.vicerrectoria, (c.get(p.vicerrectoria) ?? 0) + 1)
+  for (const p of people) if (p.vicerrectoria) c.set(p.vicerrectoria, (c.get(p.vicerrectoria) ?? 0) + 1)
   const top = [...c.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 7).map(([v]) => v)
   // orden alfabético dentro del top: el color no depende del conteo exacto
   top.sort((a, b) => a.localeCompare(b))
@@ -143,32 +143,29 @@ export function esquema(colorBy: ColorBy, spaces: Space[], people: Person[], p: 
     }
   }
   // persona : puesto por espacio
-  // como el original: el sobrecupo solo se afirma con personas de confianza Alta/Media; si para pasarse hacen falta las
-  // estimadas (confianza Baja), es «incluye estimados»
+  // con las personas ubicadas en el espacio (granulares): las que solo se conocen por nivel no entran en un cuarto
   const clase = (s: Space) => {
     if (!s.puestos) return s.puestosPorValidar ? 'pv' : 'sin'
     if (!s.nCuarto) return 'vacio'
-    if (s.nAM > s.puestos) return 'presion'
+    if (s.nCuarto > s.puestos) return 'presion'
     const e = estadoPpp(s.nCuarto, s.puestos, p).estado ?? 'sin'
-    return e === 'crit' ? 'estimado' : e
+    return e === 'crit' ? 'presion' : e
   }
   const C: Record<string, string> = {
     sin: 'var(--fill)',
     vacio: 'var(--seq-1)',
     good: 'var(--seq-2)',
     warn: 'var(--seq-4)',
-    estimado: 'var(--ppp-estimado)',
     presion: 'var(--st-crit)',
     pv: 'var(--st-warn)',
   }
   return {
     color: (s) => C[clase(s)],
     leyenda: [
-      { clave: 'vacio', etiqueta: 'Puestos sin personas', color: C.vacio },
+      { clave: 'vacio', etiqueta: 'Puestos sin personas ubicadas', color: C.vacio },
       { clave: 'good', etiqueta: `Holgura (1 : ${p.holgura} o más)`, color: C.good },
       { clave: 'warn', etiqueta: 'Equilibrio', color: C.warn },
-      { clave: 'estimado', etiqueta: 'Más personas que puestos (incluye estimados)', color: C.estimado },
-      { clave: 'presion', etiqueta: 'Más personas que puestos (confirmado)', color: C.presion },
+      { clave: 'presion', etiqueta: 'Más personas ubicadas en el espacio que puestos', color: C.presion },
       { clave: 'pv', etiqueta: 'Puestos por validar', color: C.pv },
       { clave: 'sin', etiqueta: 'Sin puestos', color: C.sin },
     ],
