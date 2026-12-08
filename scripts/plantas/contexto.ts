@@ -4,14 +4,14 @@
 //
 // El DWG de conjunto ya está en las coordenadas del modelo (metros), así que no se alinea.
 //
-// Uso: node scripts/plantas/contexto.ts [conjunto.dwg=_planos_dwg/01. PLANO COJUNTO 2025.dwg]
+// Uso: node scripts/plantas/contexto.ts [conjunto.dwg=_planos_dwg/conjunto.dwg]
 import fs from 'node:fs'
 import path from 'node:path'
 // @ts-expect-error módulo JS sin tipos
 import { extraer } from './extraer.mjs'
 import { CAPAS_CONTEXTO, type ArchivoContexto, type CapaContexto } from '../../src/io/contexto.ts'
 
-const archivo = process.argv[2] ?? '_planos_dwg/01. PLANO COJUNTO 2025.dwg'
+const archivo = process.argv[2] ?? '_planos_dwg/conjunto.dwg'
 
 /** Capa del conjunto → categoría del contexto (o null: textos, árboles, achurados, losetas, instalaciones…). */
 function clasificar(capa: string): CapaContexto | null {

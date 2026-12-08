@@ -28,8 +28,8 @@ viceversa, y en las zonas de planta abierta la base trae el número de escritori
 la unidad de análisis de personas es **edificio + nivel**: ahí todos suman. El dato por espacio es un extra («granular»)
 que se incrusta cuando la llave lo permite y siempre se distingue del total del nivel.
 
-Prueba con los datos reales (no se registran aquí): por número de espacio se ligaba ~17 % de las personas; por edificio +
-nivel, ~85 %; el resto no trae edificio/nivel o su nivel no está modelado.
+En las pruebas, ligar por número de espacio dejaba fuera a la mayoría de las personas y ligar por edificio + nivel ubicaba
+a casi todas; el resto no trae edificio/nivel o su nivel no está modelado. (Las cifras no se registran aquí.)
 
 ## El modelo de cuatro niveles
 
@@ -41,9 +41,9 @@ nivel, ~85 %; el resto no trae edificio/nivel o su nivel no está modelado.
 └─ 2  RAMA «Personal»                 eje Y: columnas de persona
     ├─ 3  SUB-RAMA «Profesores»        eje X: filtro de perfil
     │   └─ 4  LIGA por Edificio + Nivel
-    ├─ 3  SUB-RAMA «Administrativo»
+    ├─ 3  SUB-RAMA «Perfil B»
     │   └─ 4  LIGA por Edificio + Nivel
-    └─ 3  SUB-RAMA «Académico administrativo»
+    └─ 3  SUB-RAMA «Perfil C»
         └─ 4  LIGA por Edificio + Nivel
 ```
 

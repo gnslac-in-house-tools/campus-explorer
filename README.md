@@ -25,7 +25,8 @@ La carpeta de proyecto lleva (solo el primer nivel; las subcarpetas se ignoran):
 ### Flujo completo
 
 1. **Abrir carpeta.** En la bienvenida, «Abrir carpeta» (o «Reabrir …» con la última carpeta usada: el navegador pide
-   confirmar el permiso con un clic). Se lee el `.3dm` y se crea el archivo de proyecto la primera vez que algo cambia.
+   confirmar el permiso con un clic). Se lee el `.3dm`. Abrir no escribe nada: el archivo de proyecto se crea (o se
+   actualiza) con el primer cambio real, como crear una madre, aprobar una liga o mover un parámetro.
 2. **Madre** (nivel 1). En la ventana de datos, «Nueva tabla madre»: se elige archivo y hoja, se hace clic en la fila que trae
    los nombres de las columnas y, si existe, una columna llave de fila (por ejemplo, el ID de la persona). La madre se ve
    como tabla de solo lectura y **nunca se modifica**; la app guarda una huella para avisar cuando el Excel cambie.
@@ -41,15 +42,19 @@ La carpeta de proyecto lleva (solo el primer nivel; las subcarpetas se ignoran):
      traen el mismo ID y difieren, es un **conflicto** que resuelves tú: eliges un valor por caso
      o «el más frecuente» para todos los casos iguales. También se pregunta cuando el dato anterior del `.3dm` difiere
      (conservar anterior / usar nuevo). Los ID repetidos en el modelo se avisan y ambas geometrías reciben los datos.
+     `Edificio`, `Nivel` e `ID` nunca se escriben desde el Excel: ubican cada espacio y son la llave con que «Empleados»
+     cuenta personas, así que se corrigen en el `.3dm`.
    - **Por Edificio + Nivel → capa «Empleados»** (personas contadas por edificio y nivel). Varias columnas se ligan a
      propiedades de la geometría, con su normalización (misma tabla propuesta). Una fila marcada como **flotante** (por el valor que elijas en una
      columna de tipo de uso) solo suma a su nivel. Una **llave granular** opcional (por ejemplo, un número de espacio)
      además incrusta la fila en ese espacio, siempre distinguida del total del nivel. Una fila puede asignarse a varios
      espacios si lo indicas. Varias sub-ramas pueden alimentar la misma capa: cada fila cuenta una sola vez y el
-     desglose muestra cada sub-rama.
-6. **Aprobación por etapas.** El asistente avanza por etapas, cada una con «Aprobar» y «Cancelar» (cancelar no cambia nada):
-   Llaves → Vista previa (ligadas y faltantes, y por qué; lista y visor 3D de lo que faltó) → Conflictos (por ID) o Varios
-   espacios (conteo) → Aprobar. Nada se aplica sin que lo veas y lo apruebes; la aprobación queda con fecha y autor.
+     desglose muestra cada sub-rama. Aprobar una liga vuelve a contar toda la capa: si otra sub-rama de la capa cambió
+     desde su aprobación, el asistente la nombra y pide confirmación antes de contarla con sus datos de hoy.
+6. **Aprobación por etapas.** El asistente avanza por etapas con «Siguiente» y «Atrás»; «Cancelar» cierra sin cambiar
+   nada: Llaves → Vista previa (ligadas y faltantes, y por qué; lista y visor 3D de lo que faltó) → Conflictos (por ID) o
+   Varios espacios (conteo) → Aprobar. Hay un solo «Aprobar», al final. Nada se aplica sin que lo veas y lo apruebes; la
+   aprobación queda con fecha y autor.
 7. **Deshacer.** `Ctrl+Z` regresa un paso y `Ctrl+Y` (o `Ctrl+Shift+Z`) lo rehace, en todo lo anterior. Dentro de un asistente,
    `Ctrl+Z` retrocede un paso. La pila vive en memoria y se pierde al recargar la página.
 
@@ -57,6 +62,11 @@ La carpeta de proyecto lleva (solo el primer nivel; las subcarpetas se ignoran):
 la app avisa en una barra («N filas nuevas, M que ya no están…») con «Revisar», que reabre el asistente con las decisiones
 previas. Las recetas no se rehacen a mano: guardan columnas, filtros y llaves de fila, nunca copias de datos. Si a un
 Excel nuevo le cambian o quitan columnas, la receta marca las que faltan y nada se rompe.
+
+En la capa «Empleados» también se avisa cuando el conteo vigente ya no cuadra: se borró una sub-rama (o su liga) que
+alimentaba la capa (sus personas salen del tablero de inmediato), o un `.3dm` nuevo ya no tiene un edificio y nivel que
+el conteo usa. Sus ligas se marcan desactualizadas hasta volver a aprobar una. Las personas de niveles que ya no existen
+en el modelo no entran a ninguna cifra, y la app dice cuántas son junto a «Personas» y en el panel «Empleados».
 
 Sin una liga aprobada a «Espacios», el tablero usa el User Text del `.3dm`, como antes. «Exportar User Text a Excel» (panel
 «Carpeta») crea un `.xlsx` en la carpeta con esos datos, para quien quiera arrancar una tabla de espacios desde el modelo.
@@ -73,12 +83,14 @@ sangría de 2 espacios, `"version": 1`, y lleva:
 - `capas`: «Espacios» (características) y «Empleados» (conteo).
 - `ligas`: sub-rama, capa, tipo (`id` o `propiedades`), llaves con su normalización, llave granular, roles de columna,
   decisiones de conflictos, asignaciones a varios espacios y el resultado aprobado (fecha, autor, huella de los datos,
-  llaves de las filas).
+  llaves de las filas). El resultado de una liga de conteo guarda conteos y llaves de fila, no valores de las filas.
 - `parametros`: los de la calculadora.
-- `revision`: contador, fecha y autor de la última escritura.
+- `revision`: contador, fecha y autor de la última escritura (el nombre que se usa al aprobar en ese navegador).
 
-Se guarda solo, con un retardo corto, y la barra superior muestra el estado («Guardado», «Guardando…», «Solo lectura»,
-«Error al guardar»). **Si otra persona guardó el archivo mientras lo tenías abierto, la app no lo sobrescribe**: avisa y
+Se guarda solo, con un retardo corto, después de cada cambio (abrir la carpeta no cuenta como cambio), y la barra
+superior muestra el estado («Guardado», «Guardando…», «Solo lectura», «Error al guardar», «Sin guardar: cambio
+externo»). Una escritura que falla a medias se descarta y el archivo anterior queda intacto. **Si otra persona guardó el
+archivo mientras lo tenías abierto, la app no lo sobrescribe**: muestra «Sin guardar: cambio externo», avisa y
 ofrece «Recargar su versión» o «Guardar la mía como copia» (queda como `campus-explorer.proyecto (copia AAAA-MM-DD HHMM).json`
 al lado, sin tocar el del equipo). No hay edición simultánea en tiempo real.
 
@@ -89,17 +101,21 @@ al lado, sin tocar el del equipo). No hay edición simultánea en tiempo real.
 | Chrome y Edge | Lectura y escritura (File System Access API). La carpeta se recuerda entre visitas; solo hay que confirmar el permiso. En rutas de red se navega hasta la carpeta en el diálogo del sistema. |
 | Otros (Firefox, Safari) | Solo lectura: «Elegir carpeta (solo lectura)» sube la carpeta al navegador sin enviarla a ningún lado. Se puede revisar todo, pero no se guarda el proyecto, y la app lo dice. |
 
-Una carpeta de red de solo lectura, o un permiso que no se concede al reabrir, abre igualmente en modo de solo lectura.
+Si al reabrir no se concede el permiso de escritura, la carpeta abre en solo lectura. Una carpeta que el sistema no deja
+escribir (por ejemplo, una carpeta de red de solo lectura abierta con «Abrir carpeta») abre normal, porque el navegador
+no lo sabe de antemano: al intentar el primer guardado la app pasa a «Solo lectura», lo explica y no vuelve a intentar.
+Los cambios se quedan en esa pestaña.
 
 ### Producir `plantas.json` y `contexto.json`
 
 Los scripts de `scripts/plantas/` (código sin datos) los generan desde los DWG de plantas y de conjunto; quien prepara
-la carpeta los corre una vez. Necesitan Node 22+ y, junto al repo, una carpeta local `_entrada/` con el modelo y las
+la carpeta los corre una vez. Necesitan Node 22.18+ (corre los `.ts` directamente; en versiones anteriores de Node 22,
+con `--experimental-strip-types`) y, junto al repo, una carpeta local `_entrada/` con el modelo y las
 bases (`campus.3dm`, `edificios_base.dxf`; ver `scripts/plantas/entrada.ts`), que no se versiona.
 
 ```sh
 node scripts/plantas/armar.ts [carpeta_dwg=_planos_dwg] [--forzar]   # → _entrada/plantas.json
-node scripts/plantas/contexto.ts [conjunto.dwg]                      # → _entrada/contexto.json
+node scripts/plantas/contexto.ts [conjunto.dwg=_planos_dwg/conjunto.dwg]  # → _entrada/contexto.json
 ```
 
 Copia los dos `.json` resultantes a la carpeta de proyecto.

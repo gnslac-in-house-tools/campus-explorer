@@ -60,7 +60,7 @@ No es código; deja lista la carpeta que se usa para verificar en el navegador e
 - [ ] **Paso 1:** Abrir `C:\dev\campus-datos-prueba\VERIFICACION.md` (fuera del repo; lo dejó la sesión de diseño). Ahí
   están el origen de cada archivo, los términos prohibidos y las cifras esperadas con los datos reales.
 - [ ] **Paso 2:** Copiar a `C:\dev\campus-datos-prueba\` los archivos que lista `VERIFICACION.md` (el `.3dm`, `plantas.json`,
-  `contexto.json`, la base `.dxf` y el Excel como `base.xlsx`). Si el Excel ya no está en la ruta indicada, pedírselo al usuario.
+  `contexto.json`, la base `.dxf` y el Excel de personas). Si el Excel ya no está en la ruta indicada, pedírselo al usuario.
 - [ ] **Paso 3:** Verificar que `git -C C:\dev\campus-explorer status` no ve nada de esa carpeta.
 
 ### Task 1: Quitar datos horneados, modo SharePoint y lectura de `_entrada/`
@@ -309,7 +309,7 @@ Comportamiento (spec §2 y §4):
 - [ ] **Paso 1: prueba** de `exportarUserText`: dos `RawSpace` con attrs `{ID:'1-101', Nombre:'Oficina'}` y `{ID:'1-102', Categoría:'Soporte'}` → la hoja `Espacios` tiene encabezados `['ID','Categoría','Nombre']` y 2 filas. Correr → falla; implementar; pasa.
 - [ ] **Paso 2:** Implementar las vistas y la conexión del store.
 - [ ] **Paso 3:** `npm run typecheck && npm test` pasan.
-- [ ] **Paso 4 (Chrome):** `CAMPUS_CARPETA=C:/dev/campus-datos-prueba npm run dev`, abrir `http://localhost:5173/?carpeta=dev`: elegir `base.xlsx` → hoja `Base` → llave `ID_Empleado`; crear rama «Personal» con las columnas de persona; sub-rama «Profesores» filtrando `CD Directivo` a los cuatro valores de profesor y `Centro de trabajo = Campus` → el contador da la cifra de PROFESORES de `VERIFICACION.md`. Ocultar una fila, Ctrl+Z la regresa, Ctrl+Y la vuelve a ocultar. Recargar la página: todo sigue (vino del archivo de proyecto en la carpeta).
+- [ ] **Paso 4 (Chrome):** `CAMPUS_CARPETA=C:/dev/campus-datos-prueba npm run dev`, abrir `http://localhost:5173/?carpeta=dev`: elegir el Excel de personas → su hoja → la columna llave de fila (el identificador de la persona); crear rama «Personal» con las columnas de persona; sub-rama «Profesores» filtrando la columna de perfil a los valores de profesor (y otra columna, si hace falta, como dice `VERIFICACION.md`) → el contador da la cifra esperada de `VERIFICACION.md`. Ocultar una fila, Ctrl+Z la regresa, Ctrl+Y la vuelve a ocultar. Recargar la página: todo sigue (vino del archivo de proyecto en la carpeta).
 - [ ] **Paso 4b:** Cambiar un parámetro en la Calculadora, recargar: el valor sigue (está en el archivo de proyecto); Ctrl+Z lo regresa.
 - [ ] **Paso 5:** Editar a mano `campus-explorer.proyecto.json` en la carpeta (cambiar un nombre) mientras la app está abierta; hacer un cambio en la app → aparece el aviso de cambio externo.
 - [ ] **Paso 6:** Commit «Bienvenida, carpeta y ventana de datos».
@@ -386,7 +386,7 @@ Comportamiento (spec §2 y §4):
 - [ ] **Paso 1: pruebas** de `aplicarCapaEspacios` (attr reemplazado y `__anterior` con el valor viejo; sin resultado no cambia nada) y de `estadoLiga` (los cuatro estados). Correr → fallan; implementar; pasan.
 - [ ] **Paso 2:** Implementar el asistente y la conexión.
 - [ ] **Paso 3:** `npm run typecheck && npm test` pasan.
-- [ ] **Paso 4 (Chrome, `?carpeta=dev`):** sin columna de ID en Base todavía, usar el Excel que genera «Exportar User Text» (`espacios-desde-3dm.xlsx`) como segunda madre: rama con todas las columnas, sub-rama «Todos», ligar por ID a «Espacios» → vista previa: 0 sin fila, 0 conflictos; cambiar a mano un `Nombre` en una copia del Excel → aparece 1 conflicto con la opción «anterior». Aprobar; la ficha muestra «Características» con «antes en el .3dm». Ctrl+Z quita la aprobación.
+- [ ] **Paso 4 (Chrome, `?carpeta=dev`):** sin columna de ID de espacio en el Excel de personas todavía, usar el Excel que genera «Exportar User Text» (`espacios-desde-3dm.xlsx`) como segunda madre: rama con todas las columnas, sub-rama «Todos», ligar por ID a «Espacios» → vista previa: 0 sin fila, 0 conflictos; cambiar a mano un `Nombre` en una copia del Excel → aparece 1 conflicto con la opción «anterior». Aprobar; la ficha muestra «Características» con «antes en el .3dm». Ctrl+Z quita la aprobación.
 - [ ] **Paso 5:** Commit «Asistente de liga por ID y capa Espacios».
 
 ---
