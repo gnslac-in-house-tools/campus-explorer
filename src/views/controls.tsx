@@ -8,6 +8,7 @@ export function Segmented<T extends string>({
   label,
   size = 'md',
   wrap = false,
+  quieto = false,
 }: {
   value: T
   options: { value: T; label: ReactNode; disabled?: boolean; title?: string }[]
@@ -16,9 +17,11 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md'
   /** Que las opciones bajen de renglón si no caben (en paneles angostos). */
   wrap?: boolean
+  /** Sin riel de fondo: la opción activa con un fondo tenue (para barras donde el riel hace ruido). */
+  quieto?: boolean
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`inline-flex max-w-full flex-wrap rounded-segment bg-fill p-[2px] ${wrap ? '' : 'shrink-0 flex-nowrap'}`}>
+    <div role="radiogroup" aria-label={label} className={`inline-flex max-w-full flex-wrap rounded-segment p-[2px] ${quieto ? 'gap-0.5' : 'bg-fill'} ${wrap ? '' : 'shrink-0 flex-nowrap'}`}>
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -30,7 +33,7 @@ export function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={`pressable whitespace-nowrap rounded-segment-pill font-medium ${size === 'sm' ? 'px-2 py-[3px] text-caption' : 'px-3 py-1 text-label'} ${
-              on ? 'bg-panel text-ink shadow-control' : 'text-ink-segment hover:text-ink'
+              on ? (quieto ? 'bg-hover text-ink' : 'bg-panel text-ink shadow-control') : quieto ? 'text-ink-secondary hover:bg-hover hover:text-ink' : 'text-ink-segment hover:text-ink'
             } disabled:opacity-40 disabled:hover:text-ink-segment`}
           >
             {o.label}

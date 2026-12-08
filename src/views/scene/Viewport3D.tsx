@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { edificioFoco, useApp } from '../../state/store.ts'
-import { useVista, useVrFoco } from '../../state/derived.ts'
+import { useLeyendaFiltro, useVista, useVrFoco } from '../../state/derived.ts'
 import { colorResaltado, cssColor, edificioVar, esquema, nombreEdificio } from '../colors.ts'
 import { contornoEspacio, envolvente, extraSep, lineaCerrada, lineasContexto, lineasPlantas, mallaEspacios, zDe } from './geometry3d.ts'
 import { useTema } from '../theme.ts'
@@ -92,8 +92,12 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
 
   const vrFoco = useVrFoco()
   const esq = useMemo(() => esquema(colorBy, pr.spaces, pr.people, params, vrFoco), [colorBy, pr, params, vrFoco])
+  // con un color elegido en la leyenda, lo demás casi desaparece (sin su color) para que lo elegido resalte
+  const porLeyenda = !!useLeyendaFiltro()
   const malla = useMemo(() => {
     const fondo = col('var(--scene-bg)')
+    // fuera de la leyenda: un gris sin tono, apenas sobre el fondo (atenuar el color dejaba ver su tinte)
+    const apagado = col('var(--fill)').lerp(fondo, 0.6)
     const cache = new Map<string, THREE.Color>()
     const c = (k: string) => {
       let x = cache.get(k)
@@ -110,12 +114,12 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
         if (tecla && (focos.length || pendientes.length) && !focos.includes(s.edificio)) return base.clone().lerp(fondo, 0.94)
         if (focos.length && !focos.includes(s.edificio)) return null
         if (visibles.has(s.i)) return base
-        return ocultar ? null : base.clone().lerp(fondo, 0.78)
+        return ocultar ? null : porLeyenda ? apagado : base.clone().lerp(fondo, 0.78)
       },
       sep,
     )
     // tema: los colores CSS cambian con él
-  }, [pr, esq, visibles, ocultar, sep, tema, focos, tecla, pendientes, resaltado])
+  }, [pr, esq, visibles, ocultar, sep, tema, focos, tecla, pendientes, resaltado, porLeyenda])
   useEffect(() => () => (malla.geo.dispose(), malla.aristas.dispose()), [malla])
 
   const edificios = useMemo(

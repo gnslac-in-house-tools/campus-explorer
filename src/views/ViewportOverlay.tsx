@@ -1,7 +1,7 @@
 // Barra del visor (color, vista, encuadre y navegación por edificio) y lo que flota sobre él: separar niveles abajo a
 // la izquierda y la leyenda abajo a la derecha. Los filtros están en una ventana emergente (botón «Filtros» de la barra superior, Filtros.tsx).
 import { useMemo, useState } from 'react'
-import { edificioFoco, useApp } from '../state/store.ts'
+import { edificioFoco, useApp, type ColorBy } from '../state/store.ts'
 import { useLeyendaFiltro, useVista, useVrFoco } from '../state/derived.ts'
 import { ordenEdificios } from '../engine/params.ts'
 import { leyendaResaltado, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
@@ -11,6 +11,16 @@ import { encuadreDe, useEncuadre } from './scene/Viewport3D.tsx'
 import { useEncuadrePlanta } from './plan/encuadrePlanta.ts'
 
 const MULTI = '__varios'
+
+const COLORES: { value: ColorBy; label: string; title?: string }[] = [
+  { value: 'categoria', label: 'Categoría' },
+  { value: 'edificio', label: 'Edificio' },
+  { value: 'vicerrectoria', label: 'Vicerrectoría' },
+  { value: 'direccion', label: 'Dirección' },
+  { value: 'ppp', label: 'Persona : puesto' },
+  { value: 'personas', label: 'Personas', title: 'Capa Empleados: personas por espacio y total de cada nivel' },
+  { value: 'validacion', label: 'Validación' },
+]
 
 /** Conjunto ‹ edificio › : navega edificio por edificio en cualquier vista. */
 function NavEdificios() {
@@ -30,18 +40,18 @@ function NavEdificios() {
       <button
         onClick={() => enfocar(null)}
         aria-pressed={!n}
-        className={`pressable flex h-[30px] items-center gap-1.5 rounded-control px-2.5 text-label font-medium max-[420px]:px-2 ${n ? 'bg-panel shadow-control hover:bg-hover' : 'bg-ink text-on-ink'}`}
+        className={`pressable flex h-[30px] items-center gap-1.5 rounded-control px-2.5 text-label font-medium max-[420px]:px-2 ${n ? 'text-ink-secondary hover:bg-hover hover:text-ink' : 'bg-hover text-ink'}`}
       >
         <Icon name="layers" size={14} />
         <span className="max-[420px]:sr-only">Conjunto</span>
       </button>
-      <div className="flex items-center rounded-control bg-panel shadow-control">
-        <button onClick={() => mover(-1)} aria-label="Edificio anterior" className="pressable grid h-[30px] w-[30px] place-items-center rounded-l-control hover:bg-hover">
+      <div className="flex items-center rounded-control">
+        <button onClick={() => mover(-1)} aria-label="Edificio anterior" title="Edificio anterior" className="pressable grid h-[30px] w-[30px] place-items-center rounded-control text-ink-secondary hover:bg-hover hover:text-ink">
           <span className="rotate-90">
             <Icon name="chevron" size={14} />
           </span>
         </button>
-        <span className="flex items-center gap-1.5 border-x border-separator pl-2">
+        <span className="flex items-center gap-1.5 rounded-control pl-2 hover:bg-hover">
           {foco && <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: edificioVar(foco) }} />}
           <select value={multi ? MULTI : foco ?? ''} onChange={(e) => e.target.value !== MULTI && enfocar(e.target.value || null)} aria-label="Edificio" className="h-[30px] max-w-[11rem] bg-transparent pr-1 text-label font-medium max-[420px]:max-w-[7.5rem]">
             <option value="">Planta de conjunto</option>
@@ -53,7 +63,7 @@ function NavEdificios() {
             ))}
           </select>
         </span>
-        <button onClick={() => mover(1)} aria-label="Edificio siguiente" className="pressable grid h-[30px] w-[30px] place-items-center rounded-r-control hover:bg-hover">
+        <button onClick={() => mover(1)} aria-label="Edificio siguiente" title="Edificio siguiente" className="pressable grid h-[30px] w-[30px] place-items-center rounded-control text-ink-secondary hover:bg-hover hover:text-ink">
           <span className="-rotate-90">
             <Icon name="chevron" size={14} />
           </span>
@@ -72,7 +82,6 @@ export function BarraVisor() {
   const vista = useApp((s) => s.vista)
   const focos = useApp((s) => s.filtros.edificio)
   const set = useApp((s) => s.set)
-  const sep = <span aria-hidden className="h-[20px] w-px shrink-0 bg-separator" />
   return (
     <div className="relative z-20 shrink-0 border-b border-separator bg-panel-sunken">
       {/* escritorio: una sola barra. Celular: Filtros y edificios arriba; Color y Vista abajo, deslizables de lado */}
@@ -80,28 +89,30 @@ export function BarraVisor() {
         <div className="lg:order-last lg:ml-auto">
           <NavEdificios />
         </div>
-        <div className="no-scrollbar -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 overflow-x-auto px-2 [mask-image:linear-gradient(to_right,black_88%,transparent)] lg:contents">
-          <span className="hidden lg:contents">{sep}</span>
-          <span className="eyebrow shrink-0">Color</span>
-          <Segmented
-            label="Color por"
-            size="sm"
-            value={colorBy}
-            onChange={(c) => set({ colorBy: c })}
-            options={[
-              { value: 'categoria', label: 'Categoría' },
-              { value: 'edificio', label: 'Edificio' },
-              { value: 'vicerrectoria', label: 'Vicerrectoría' },
-              { value: 'direccion', label: 'Dirección' },
-              { value: 'ppp', label: 'Persona : puesto' },
-              { value: 'personas', label: 'Personas', title: 'Capa Empleados: personas por espacio y total de cada nivel' },
-              { value: 'validacion', label: 'Validación' },
-            ]}
-          />
-          {sep}
+        <div className="no-scrollbar -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 overflow-x-auto px-2 [mask-image:linear-gradient(to_right,black_88%,transparent)] lg:contents">
+          {/* color: un selector compacto (siete botones a la vista hacían ruido) */}
+          <label className="pressable relative flex h-[30px] shrink-0 items-center gap-1.5 rounded-control pl-2.5 pr-7 text-label hover:bg-hover">
+            <span className="text-ink-secondary">Color</span>
+            <select
+              value={colorBy}
+              onChange={(e) => set({ colorBy: e.target.value as ColorBy })}
+              aria-label="Color por"
+              className="cursor-pointer appearance-none bg-transparent font-medium text-ink outline-none [field-sizing:content]"
+            >
+              {COLORES.map((c) => (
+                <option key={c.value} value={c.value} title={c.title}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden className="pointer-events-none absolute right-2 text-ink-secondary">
+              <Icon name="chevron" size={14} />
+            </span>
+          </label>
           <Segmented
             label="Vista"
             size="sm"
+            quieto
             value={vista}
             onChange={(v) => set({ vista: v })}
             options={[
@@ -120,7 +131,6 @@ export function BarraVisor() {
           >
             <Icon name="frame" />
           </BarButton>
-          <span className="hidden lg:contents">{sep}</span>
           <span aria-hidden className="w-4 shrink-0 lg:hidden" />
         </div>
       </div>

@@ -7,7 +7,7 @@
 // encuadrar (también las teclas + y −, y 0 para encuadrar). Al cambiar de edificio o volver al conjunto se encuadra solo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { edificioFoco, useApp } from '../../state/store.ts'
-import { useVista, useVrFoco } from '../../state/derived.ts'
+import { useLeyendaFiltro, useVista, useVrFoco } from '../../state/derived.ts'
 import { ordenEdificios } from '../../engine/params.ts'
 import { colorResaltado, edificioVar, esquema, nombreEdificio } from '../colors.ts'
 import { Icon, Segmented } from '../controls.tsx'
@@ -155,6 +155,8 @@ function CapasContexto({ d, u }: { d: Record<CapaContexto, string>; u: number })
 
 export function Plan2D() {
   const { pr, vis, visibles, grupos } = useVista()
+  // con un color elegido en la leyenda, lo que queda fuera va en gris (sin su color) para que lo elegido resalte
+  const porLeyenda = !!useLeyendaFiltro()
   const data = useApp((s) => s.data)
   const filtros = useApp((s) => s.filtros)
   const planta = useApp((s) => s.planta)
@@ -490,10 +492,10 @@ export function Plan2D() {
                 <path
                   key={s.guid}
                   d={triPath(s.tris)}
-                  fill={colorDe(s)}
-                  stroke={colorDe(s)}
+                  fill={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
+                  stroke={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
                   strokeWidth={u * 0.3}
-                  opacity={visibles.has(s.i) ? (hover?.tipo === 'edificio' && hover.e !== s.edificio ? 0.55 : 0.95) : 0.16}
+                  opacity={visibles.has(s.i) ? (hover?.tipo === 'edificio' && hover.e !== s.edificio ? 0.55 : 0.95) : porLeyenda ? 0.5 : 0.16}
                 />
               ))}
               {[...etiquetas.entries()].map(([e, c]) => (
@@ -538,7 +540,7 @@ export function Plan2D() {
                     }}
                     className="cursor-pointer"
                   >
-                    <path d={triPath(s.tris)} fill={colorDe(s)} opacity={on ? 0.92 : 0.18} stroke={colorDe(s)} strokeWidth={u * 0.3} />
+                    <path d={triPath(s.tris)} fill={on || !porLeyenda ? colorDe(s) : 'var(--fill)'} opacity={on ? 0.92 : porLeyenda ? 0.5 : 0.18} stroke={on || !porLeyenda ? colorDe(s) : 'var(--fill)'} strokeWidth={u * 0.3} />
                     <path d={edgePath(s.edges)} fill="none" stroke="var(--panel)" strokeWidth={u} />
                   </g>
                 )
