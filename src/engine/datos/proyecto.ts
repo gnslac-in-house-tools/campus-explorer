@@ -2,8 +2,9 @@
 // Nunca guarda copias de filas de los Excel: solo llaves de fila.
 import type { Params } from '../params.ts'
 import type { ResultadoId } from './ligaId.ts'
+import type { ResultadoConteo } from './ligaConteo.ts'
 
-export type { ResultadoId }
+export type { ResultadoId, ResultadoConteo }
 
 export type Rol =
   | 'id' | 'nombre' | 'categoria' | 'asientos' | 'vicerrectoria' | 'direccion' | 'cdDirectivo'
@@ -17,9 +18,6 @@ export interface Capa { id: string; nombre: string; clase: 'caracteristicas' | '
 export interface Llave { columna: string; propiedad: string; normalizacion: Record<string, string> }
 /** id de espacio, campo, valor elegido */
 export interface Decision { id: string; campo: string; valor: string }
-
-// Marcador: la Tarea 11 lo reemplaza por el tipo del motor.
-export interface ResultadoConteo { niveles?: unknown }
 
 export interface Aprobacion<R> { fecha: string; autor: string; huellaDatos: string; llavesFilas: string[]; resultado: R }
 
