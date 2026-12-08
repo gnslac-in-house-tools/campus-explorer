@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from './ligaConteo.ts'
 import { personasDeConteo, personasDelProyecto } from './personas.ts'
+import { prepare } from '../prepare.ts'
+import { agregados } from '../metrics.ts'
+import { DEFAULTS } from '../params.ts'
+import type { Dataset, RawSpace } from '../types.ts'
 import { proyectoVacio, type Liga, type Proyecto } from './proyecto.ts'
 import type { Vista } from './recetas.ts'
 import type { Tabla } from './tabla.ts'
@@ -111,13 +115,36 @@ describe('personasDelProyecto', () => {
   it('una liga a otra capa no cuenta', () => {
     expect(personasDelProyecto(proyecto([liga({ capa: 'espacios', aprobada: aprobada('2026-12-02', nuevo) })]), { m1: ADM })).toEqual([])
   })
-  it('una fuente cuya vista no se puede armar se omite sin tumbar nada', () => {
+  it('una fuente cuya vista no se puede armar conserva su nombre de sub-rama, sin roles, sin tumbar nada', () => {
     const p = proyecto([
       liga({ id: 'a', subrama: 's-adm', aprobada: aprobada('2026-12-01', nuevo) }),
       liga({ id: 'b', subrama: 's-rota', aprobada: aprobada('2026-11-01', nuevo) }),
     ])
     expect(personasDelProyecto(p, {}).map((x) => x.llave)).toEqual(['A1', 'A2'])
-    expect(personasDelProyecto(p, {})[0]).toMatchObject({ grupo: '', vicerrectoria: '' })
+    expect(personasDelProyecto(p, {})[0]).toMatchObject({ grupo: 'Administrativos', tipoUso: '', vicerrectoria: '', direccion: '' })
     expect(personasDelProyecto(p, { m1: ADM })[0]).toMatchObject({ grupo: 'Administrativos', vicerrectoria: 'VR 1' })
+  })
+})
+
+describe('el orden de las llaves de la liga no cambia el cruce con los espacios', () => {
+  it('una liga con llaves [Nivel, Edificio] cuenta igual a las personas de su nivel', () => {
+    const invertida = liga({
+      subrama: 's-adm',
+      llaves: [
+        { columna: 'Nivel', propiedad: 'Nivel', normalizacion: {} },
+        { columna: 'Edificio', propiedad: 'Edificio', normalizacion: {} },
+      ],
+    })
+    const f: FuenteConteo = { subrama: 's-adm', nombre: 'Administrativos', vista: vista(ADM), liga: invertida }
+    const r = ligarPorPropiedades([f], ESPACIOS)
+    const ps = personasDeConteo(r, [f])
+    expect(ps[0]).toMatchObject({ nivelClave: 'N1|T', edificio: 'T', nivel: 'N1' })
+    const esp = (guid: string): RawSpace => ({
+      guid, layer: '', attrs: { ID: guid, Edificio: 'T', Nivel: 'N1' }, tris: [], edges: [], area: 1, areaCaras: 1, z0: 0, h: 3, sinGeometria: false,
+    })
+    const d = { spaces: [esp('g-101'), esp('g-102')], people: ps, outlines: [], plantas: [], origin: [0, 0], fuentes: {}, avisos: [] } as Dataset
+    const pr = prepare(d, DEFAULTS)
+    expect(agregados(pr.spaces, pr.people, DEFAULTS).personas).toHaveLength(2)
+    expect(pr.spaces[0].gruposNivel).toEqual(['Administrativos'])
   })
 })

@@ -2,6 +2,7 @@
 // Vicerrectoría › Dirección y Edificio › Nivel. Cada nodo lleva área (m²), personas y puestos; el % se calcula en
 // la vista contra el total de sus hermanos. Puro: espacios y personas entran, nodos salen.
 import { nivelesVisibles, personasVisibles } from './metrics.ts'
+import { nivelDePersona } from './prepare.ts'
 import type { Person, Space } from './types.ts'
 
 export type Dim = 'espacio' | 'organizacion' | 'edificio'
@@ -68,7 +69,7 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
   // una persona cuenta si su nivel tiene espacios visibles (ver personasVisibles), una sola vez
   const niveles = nivelesVisibles(spaces)
   for (const x of personasVisibles(spaces, people, grupos, niveles)) {
-    const s = niveles.get(x.nivelClave)!
+    const s = niveles.get(nivelDePersona(x))!
     const [p, h] =
       dim === 'organizacion'
         ? [x.vicerrectoria || SIN_DATO, x.direccion || SIN_DATO]

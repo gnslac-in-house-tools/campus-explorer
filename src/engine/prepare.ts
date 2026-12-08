@@ -16,6 +16,13 @@ const CAMPOS_VALIDABLES = ['Nombre', 'Categoría', 'Número de asientos', 'Vicer
 export const tokens = (v: string): string[] => (!v ? [] : ESPECIAL.has(v) ? [v] : v.split(',').map((x) => x.trim()).filter(Boolean))
 export const esEquipo = (t: string) => !ESPECIAL.has(t)
 
+/**
+ * Clave del nivel de una persona para cruzarla con los espacios: «edificio|nivel» con sus valores ya resueltos por
+ * nombre de propiedad, igual que `Space.nivelClave`. No depende del orden de las llaves de la liga (`nivelClave` de la
+ * persona es la clave cruda del resultado y solo queda de referencia).
+ */
+export const nivelDePersona = (p: { edificio: string; nivel: string }): string => `${p.edificio}|${p.nivel}`
+
 export const asientosNum = (s: string): number | null => (/^\s*\d+\s*$/.test(s) ? parseInt(s, 10) : null)
 
 /** Nombre de edificio de un espacio: User Text «Edificio», o la capa padre («E5::N2» → «5»). */
@@ -210,9 +217,10 @@ export function prepare(d: Dataset, p: Params): Prepared {
   for (const per of people) {
     for (const g of new Set(per.espacios)) byGuid.get(g)?.gente.push(per)
     if (per.grupo) {
-      const l = gruposNivel.get(per.nivelClave) ?? new Set<string>()
+      const k = nivelDePersona(per)
+      const l = gruposNivel.get(k) ?? new Set<string>()
       l.add(per.grupo)
-      gruposNivel.set(per.nivelClave, l)
+      gruposNivel.set(k, l)
     }
   }
   for (const s of spaces) {

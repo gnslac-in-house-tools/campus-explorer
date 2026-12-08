@@ -16,7 +16,7 @@ import type { Building, Space } from '../../engine/types.ts'
 import { CAPAS_PLANTA, type CapaPlanta } from '../../io/plantas.ts'
 import { CAPAS_CONTEXTO, type CapaContexto } from '../../io/contexto.ts'
 import { useMulti } from '../../state/multiEdificio.ts'
-import { nivelOrden } from '../../engine/prepare.ts'
+import { nivelDePersona, nivelOrden } from '../../engine/prepare.ts'
 
 interface Caja {
   x: number
@@ -195,7 +195,7 @@ export function Plan2D() {
     }
     // personas: las de los niveles con espacios visibles (la misma regla que los KPIs)
     const niveles = nivelesVisibles(vis)
-    for (const x of personasVisibles(vis, pr.people, grupos, niveles)) m.get(niveles.get(x.nivelClave)!.edificio)!.personas++
+    for (const x of personasVisibles(vis, pr.people, grupos, niveles)) m.get(niveles.get(nivelDePersona(x))!.edificio)!.personas++
     return m
   }, [vis, pr, grupos])
 

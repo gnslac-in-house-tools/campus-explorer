@@ -3,7 +3,10 @@ import { carpetaEnMemoria } from '../io/carpetaMemoria.ts'
 import { cargarProyecto } from '../io/proyectoArchivo.ts'
 import { DEFAULTS } from '../engine/params.ts'
 import { useProyecto } from './proyecto.ts'
-import { conCapas, useApp } from './store.ts'
+import { conCapas, recalcularCapas, useApp, type FiltroKey } from './store.ts'
+import { proyectoVacio } from '../engine/datos/proyecto.ts'
+import { pasa } from './derived.ts'
+import type { Space } from '../engine/types.ts'
 import type { Dataset, RawSpace } from '../engine/types.ts'
 import type { Liga } from '../engine/datos/proyecto.ts'
 
@@ -48,10 +51,11 @@ describe('parámetros de la calculadora en el archivo de proyecto', () => {
   })
 })
 
+const espacio = (guid: string, attrs: Record<string, string>): RawSpace => ({
+  guid, layer: '', attrs, tris: [], edges: [], area: 0, areaCaras: 0, z0: 0, h: 0, sinGeometria: true,
+})
+
 describe('capa «Espacios» en el tablero', () => {
-  const espacio = (guid: string, attrs: Record<string, string>): RawSpace => ({
-    guid, layer: '', attrs, tris: [], edges: [], area: 0, areaCaras: 0, z0: 0, h: 0, sinGeometria: true,
-  })
   const liga: Liga = {
     id: 'l1', subrama: 's1', capa: 'espacios', tipo: 'id', llaves: [], llaveGranular: null, roles: {}, valorFlotante: null,
     decisiones: [], multiEspacio: {},
@@ -104,6 +108,51 @@ describe('capa «Empleados» en el tablero', () => {
     expect(useApp.getState().data?.people).toEqual([])
   })
 
+  it('`data` conserva su identidad tras un cambio del proyecto que no toca las capas', async () => {
+    await useProyecto.getState().abrir(carpetaEnMemoria({}))
+    const base = { spaces: [espacio('g1', { ID: '1' })], people: [] } as unknown as Dataset
+    useApp.setState({ dataSinCapas: base, data: conCapas(base, useProyecto.getState().h.presente, {}) })
+    useProyecto.getState().cambiar((p) => ({ ...p, ligas: [...p.ligas, liga] }), 'Aprobar liga')
+    const d1 = useApp.getState().data
+    expect(d1?.people).toHaveLength(1)
+    // una sub-rama nueva, una edición de sub-rama, una tabla que nadie usa y los parámetros: nada de eso cambia `data`
+    const sub = { id: 's9', rama: 'r9', nombre: 'Otra', filtros: {}, filasOcultas: [] }
+    useProyecto.getState().cambiar((p) => ({ ...p, subramas: [...p.subramas, sub] }), 'Nueva sub-rama')
+    useProyecto.getState().cambiar((p) => ({ ...p, subramas: p.subramas.map((x) => ({ ...x, filasOcultas: ['z'] })) }), 'Editar sub-rama')
+    useProyecto.getState().cargarTabla('otra-madre', { columnas: ['a'], filas: [['1']] })
+    useApp.getState().setParams((p) => void (p.holgura = 3))
+    expect(useApp.getState().data).toBe(d1)
+    expect(useApp.getState().data?.spaces).toBe(d1?.spaces)
+    expect(useApp.getState().data?.people).toBe(d1?.people)
+  })
+
+  it('recalcularCapas: editar la sub-rama de la liga sin cambiar a las personas conserva `data`', () => {
+    const base = { spaces: [espacio('g1', { ID: '1' })], people: [] } as unknown as Dataset
+    const sub = { id: 's1', rama: 'r1', nombre: 'Grupo A', filtros: {}, filasOcultas: [] as string[] }
+    const p0 = {
+      ...proyectoVacio(),
+      madres: [{ id: 'm1', archivo: 'x.xlsx', hoja: 'H', filaEncabezados: 1, llaveFila: 'Clave', huella: '' }],
+      ramas: [{ id: 'r1', madre: 'm1', nombre: 'R', columnas: ['Clave'] }],
+      subramas: [sub],
+      ligas: [liga],
+    }
+    const tablas = { m1: { columnas: ['Clave'], filas: [['P1'], ['P2']] } }
+    const d1 = conCapas(base, p0, tablas)
+    expect(d1?.people.map((x) => x.grupo)).toEqual(['Grupo A'])
+    const p1 = { ...p0, subramas: [{ ...sub, filasOcultas: ['P2'] }] }
+    expect(recalcularCapas(d1, base, { p: p0, tablas }, { p: p1, tablas })).toBe(d1)
+    // renombrar la sub-rama sí cambia a las personas (su grupo)
+    const p2 = { ...p0, subramas: [{ ...sub, nombre: 'Grupo B' }] }
+    const d2 = recalcularCapas(d1, base, { p: p0, tablas }, { p: p2, tablas })
+    expect(d2?.people.map((x) => x.grupo)).toEqual(['Grupo B'])
+    expect(d2?.spaces).toBe(d1?.spaces)
+  })
+
+  it('conCapas sin capas ni personas devuelve el mismo dataset', () => {
+    const base = { spaces: [espacio('g1', { ID: '1' })], people: [] } as unknown as Dataset
+    expect(conCapas(base, { ...useProyecto.getState().h.presente, ligas: [] }, {})).toBe(base)
+  })
+
   it('un archivo con parámetros viejos (alcance, liga por ID) sigue cargando y los ignora', async () => {
     const p = { ...DEFAULTS, alcanceIncluido: ['x'], ligarPorId: true, holgura: 2 }
     const c = carpetaEnMemoria({})
@@ -112,5 +161,19 @@ describe('capa «Empleados» en el tablero', () => {
     expect(useApp.getState().params.holgura).toBe(2)
     expect('alcanceIncluido' in useApp.getState().params).toBe(false)
     expect('ligarPorId' in useApp.getState().params).toBe(false)
+  })
+})
+
+describe('filtro «grupo»', () => {
+  const vacios: Record<FiltroKey, string[]> = { edificio: [], nivel: [], categoria: [], tipo: [], vicerrectoria: [], direccion: [], grupo: [], tipologia: [], reservable: [], validacion: [] }
+  const sp = (gruposNivel: string[]) =>
+    ({ validacion: 'Completo', edificio: 'T', nivel: 'N1', categoria: 'C', nombre: 'N', vrT: [], dirT: [], tipologia: 'X', reservable: '', texto: '', gruposNivel }) as unknown as Space
+  it('pasa el espacio cuyo nivel tiene personas del grupo', () => {
+    const f = { ...vacios, grupo: ['Grupo B'] }
+    expect(pasa(sp(['Grupo A', 'Grupo B']), f, '', false)).toBe(true)
+    expect(pasa(sp(['Grupo A']), f, '', false)).toBe(false)
+    expect(pasa(sp([]), f, '', false)).toBe(false)
+    expect(pasa(sp([]), vacios, '', false)).toBe(true)
+    expect(pasa(sp([]), f, '', false, 'grupo')).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 // KPIs con su fórmula a la vista. Todo se calcula sobre los espacios visibles (filtros) y los parámetros.
 import { fmt, pct, ratio } from './format.ts'
-import { esEquipo } from './prepare.ts'
+import { esEquipo, nivelDePersona } from './prepare.ts'
 import type { Params } from './params.ts'
 import type { Person, Space } from './types.ts'
 
@@ -61,12 +61,15 @@ export function nivelesVisibles(vis: Space[]): Map<string, Space> {
 }
 
 /**
- * Personas de la vista: una persona cuenta si SU NIVEL tiene al menos un espacio visible (no su espacio: casi todas
- * se conocen solo por nivel). Con `grupos`, solo las de esos grupos.
+ * Personas de la vista: una persona cuenta si SU NIVEL («edificio|nivel», ver nivelDePersona) tiene al menos un
+ * espacio visible (no su espacio: casi todas se conocen solo por nivel). Con `grupos`, solo las de esos grupos.
  */
 export function personasVisibles(vis: Space[], people: Person[], grupos?: Set<string>, niveles = nivelesVisibles(vis)): Person[] {
-  return people.filter((x) => niveles.has(x.nivelClave) && (!grupos?.size || grupos.has(x.grupo)))
+  return people.filter((x) => niveles.has(nivelDePersona(x)) && (!grupos?.size || grupos.has(x.grupo)))
 }
+
+/** Etiqueta de las personas sin grupo (su sub-rama no está entre las fuentes). */
+export const SIN_GRUPO = 'Sin grupo'
 
 export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Set<string>): Agregados {
   const ws = new Set(p.catWorkspace)
@@ -159,7 +162,7 @@ export function kpis(a: Agregados, p: Params): Record<string, Kpi> {
   const areaSocial = p.catSocial.reduce((t, c) => t + (a.areaCat.get(c) ?? 0), 0)
   const list = (c: string[]) => c.join(' + ')
   const porGrupo = new Map<string, number>()
-  for (const x of a.personas) porGrupo.set(x.grupo || 'sin grupo', (porGrupo.get(x.grupo || 'sin grupo') ?? 0) + 1)
+  for (const x of a.personas) porGrupo.set(x.grupo || SIN_GRUPO, (porGrupo.get(x.grupo || SIN_GRUPO) ?? 0) + 1)
   const grupos = [...porGrupo.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'es'))
   const k: Kpi[] = [
     {
@@ -378,7 +381,7 @@ export function porEquipo(vis: Space[], people: Person[], p: Params, grupos?: Se
     t.grupos[x.grupo] = (t.grupos[x.grupo] ?? 0) + 1
     if (x.flotante) t.flotantes++
     t.pInd++
-    t.eds.add(niveles.get(x.nivelClave)!.edificio)
+    t.eds.add(niveles.get(nivelDePersona(x))!.edificio)
     if (x.direccion) t.dirs.add(x.direccion)
   }
   return [...T.values()]
@@ -429,7 +432,7 @@ export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?
   // las personas van a la celda de su nivel (con el edificio y nivel de sus espacios visibles)
   const conEspacios = nivelesVisibles(vis)
   for (const x of personasVisibles(vis, people, grupos, conEspacios)) {
-    const s = conEspacios.get(x.nivelClave)!
+    const s = conEspacios.get(nivelDePersona(x))!
     for (const c of cells(s.edificio, s.nivel)) {
       c.personas++
       if (x.flotante) c.flotantes++

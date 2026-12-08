@@ -5,17 +5,16 @@ import { useMemo, useState } from 'react'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
 import { fmt, pct, ratio } from '../../engine/format.ts'
-import { porEquipo, estadoPpp, type FilaEquipo, type NivelEquipo } from '../../engine/metrics.ts'
+import { SIN_GRUPO, porEquipo, estadoPpp, type FilaEquipo, type NivelEquipo } from '../../engine/metrics.ts'
 import { paletaVicerrectorias } from '../colors.ts'
 import { Estado, Icon, Section, Segmented } from '../controls.tsx'
 
 type Orden = 'personas' | 'area' | 'puestos' | 'dens' | 'ppp' | 'flot' | 'colab' | 'edif' | 'pv' | 'nombre'
 
-/** Valor de cada columna para ordenar (null = sin dato: siempre al final). */
 /** Los dos grupos con más personas llevan color; el resto se junta en «Otros grupos». */
 const COLOR_GRUPO = ['var(--grp-1)', 'var(--grp-2)']
 const COLOR_OTROS = 'var(--ink-tertiary)'
-const etiquetaGrupo = (g: string) => g || 'Sin grupo'
+const etiquetaGrupo = (g: string) => g || SIN_GRUPO
 
 interface Tramo { nombre: string; n: number; color: string }
 
@@ -27,6 +26,7 @@ function tramos(grupos: Record<string, number>, principales: string[]): Tramo[] 
   return out.filter((t) => t.n > 0)
 }
 
+/** Valor de cada columna para ordenar (null = sin dato: siempre al final). */
 const VALOR: Record<Exclude<Orden, 'nombre'>, (r: FilaEquipo) => number | null> = {
   personas: (r) => r.personas,
   area: (r) => r.area,

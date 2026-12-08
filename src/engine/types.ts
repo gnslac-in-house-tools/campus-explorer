@@ -34,7 +34,10 @@ export interface RawPerson {
   grupo: string
   edificio: string
   nivel: string
-  /** Clave del nivel: valores de las llaves de la liga unidos con '|' (p. ej. «6|N3»), la de ResultadoConteo.niveles. */
+  /**
+   * Clave cruda del nivel en el resultado (valores de las llaves de la liga en su orden, unidos con '|'), solo de
+   * referencia. El cruce con los espacios usa `edificio|nivel` (ver nivelDePersona en prepare.ts).
+   */
   nivelClave: string
   flotante: boolean
   tipoUso: string

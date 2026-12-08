@@ -6,6 +6,8 @@ import { useApp } from '../state/store.ts'
 import { useProyecto } from '../state/proyecto.ts'
 import { caracteristicasDe } from '../engine/datos/capas.ts'
 import { fmt, ratio } from '../engine/format.ts'
+import { SIN_GRUPO } from '../engine/metrics.ts'
+import { nivelDePersona } from '../engine/prepare.ts'
 import type { Space } from '../engine/types.ts'
 import { catVar, nombreEdificio } from './colors.ts'
 import { Icon } from './controls.tsx'
@@ -89,11 +91,11 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
   const pv = s.validacion === 'Por validar'
   const { pr } = useVista()
   // las personas del nivel (capa «Empleados»): casi todas se conocen solo por nivel, no por espacio
-  const delNivel = useMemo(() => pr.people.filter((p) => p.nivelClave === s.nivelClave), [pr, s.nivelClave])
+  const delNivel = useMemo(() => pr.people.filter((p) => nivelDePersona(p) === s.nivelClave), [pr, s.nivelClave])
   const flotNivel = delNivel.filter((p) => p.flotante).length
   const porGrupo = useMemo(() => {
     const m = new Map<string, number>()
-    for (const p of s.gente) m.set(p.grupo || 'Sin grupo', (m.get(p.grupo || 'Sin grupo') ?? 0) + 1)
+    for (const p of s.gente) m.set(p.grupo || SIN_GRUPO, (m.get(p.grupo || SIN_GRUPO) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'))
   }, [s.gente])
   const lect = lectura(s)
@@ -212,7 +214,7 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
                   {s.gente.map((p, i) => (
                     <tr key={`${p.llave}-${i}`} className="border-t border-separator align-top">
                       <td className="num py-1 pr-2">{p.llave}</td>
-                      <td className="py-1 pr-2">{p.grupo || '—'}</td>
+                      <td className="py-1 pr-2">{p.grupo || SIN_GRUPO}</td>
                       <td className="py-1 pr-2">{p.tipoUso || '—'}</td>
                       <td className="py-1 text-ink-secondary">{p.espacios.length > 1 ? `También en otros ${p.espacios.length - 1} espacio${p.espacios.length === 2 ? '' : 's'}` : ''}</td>
                     </tr>

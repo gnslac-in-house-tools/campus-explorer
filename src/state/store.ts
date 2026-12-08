@@ -9,8 +9,8 @@ import type { ArchivoContexto } from '../io/contexto.ts'
 import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
 import type { Proyecto } from '../engine/datos/proyecto.ts'
-import { aplicarLigas } from '../engine/datos/capas.ts'
-import { personasDelProyecto } from '../engine/datos/personas.ts'
+import { aplicarLigas, ligasDeCaracteristicas } from '../engine/datos/capas.ts'
+import { entradasDePersonas, mismasPersonas, personasDelProyecto } from '../engine/datos/personas.ts'
 import type { Tabla } from '../engine/datos/tabla.ts'
 import { useProyecto } from './proyecto.ts'
 import { guardarVista, vistaGuardada } from './guardado.ts'
@@ -50,6 +50,32 @@ export function conCapas(d: Dataset | null, p: Proyecto, tablas: Record<string, 
   const mismasPersonas = people.length === 0 && (d.people ?? []).length === 0
   if (spaces === d.spaces && mismasPersonas) return d
   return { ...d, spaces, people: mismasPersonas ? d.people : people }
+}
+
+/** El proyecto y las tablas con los que se calculan las capas. */
+export interface EntradaCapas { p: Proyecto; tablas: Record<string, Tabla> }
+
+const mismasRefs = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/**
+ * Como conCapas, pero a partir del `data` ya calculado con `antes`: los espacios se recalculan solo si cambian las
+ * ligas aprobadas de características y las personas solo si cambia algo de lo que dependen (sus ligas, sub-ramas,
+ * ramas, madres o tablas). Sin cambios, el mismo `data` (y las mismas listas): así `prepare` no vuelve a correr por
+ * editar una receta que no toca las capas.
+ */
+export function recalcularCapas(data: Dataset | null, d: Dataset | null, antes: EntradaCapas, ahora: EntradaCapas): Dataset | null {
+  if (!d) return null
+  if (!data) return conCapas(d, ahora.p, ahora.tablas)
+  const caracteristicas = (e: EntradaCapas) => ligasDeCaracteristicas(e.p.ligas, e.p.capas)
+  const spaces = mismasRefs(caracteristicas(antes), caracteristicas(ahora)) ? data.spaces : aplicarLigas(d.spaces, ahora.p.ligas, ahora.p.capas)
+  let people = data.people
+  if (!mismasRefs(entradasDePersonas(antes.p, antes.tablas), entradasDePersonas(ahora.p, ahora.tablas))) {
+    const nuevas = personasDelProyecto(ahora.p, ahora.tablas)
+    if (!mismasPersonas(nuevas, data.people ?? [])) people = nuevas
+  }
+  if (spaces === data.spaces && people === data.people) return data
+  if (spaces === d.spaces && people === d.people) return d
+  return { ...d, spaces, people }
 }
 
 /** Lectura del modelo y lo demás de la carpeta. */
@@ -351,7 +377,9 @@ useProyecto.subscribe((s, antes) => {
   const a = s.h.presente
   const b = antes.h.presente
   if (a.ligas !== b.ligas || a.capas !== b.capas || a.subramas !== b.subramas || a.ramas !== b.ramas || a.madres !== b.madres || s.tablas !== antes.tablas) {
-    useApp.setState((x) => ({ data: conCapas(x.dataSinCapas, a, s.tablas) }))
+    const x = useApp.getState()
+    const data = recalcularCapas(x.data, x.dataSinCapas, { p: b, tablas: antes.tablas }, { p: a, tablas: s.tablas })
+    if (data !== x.data) useApp.setState({ data })
   }
 })
 

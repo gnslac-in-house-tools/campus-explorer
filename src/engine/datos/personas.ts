@@ -4,7 +4,7 @@
 import type { RawPerson } from '../types.ts'
 import type { FuenteConteo, ResultadoConteo } from './ligaConteo.ts'
 import type { Liga, Proyecto } from './proyecto.ts'
-import { vistaDe } from './recetas.ts'
+import { vistaDe, type Vista } from './recetas.ts'
 import type { Tabla } from './tabla.ts'
 
 const SEP = '|'
@@ -76,24 +76,56 @@ function ligasDeConteo(p: Proyecto): LigaConteoAprobada[] {
   )
 }
 
+const VISTA_VACIA: Vista = { tabla: { columnas: [], filas: [] }, llaves: [], faltantes: [] }
+
+/** Lo que usa cada fuente de la capa de conteo: la liga, su sub-rama, rama, madre y tabla. */
+function partesDeFuente(p: Proyecto, tablas: Record<string, Tabla>, liga: LigaConteoAprobada) {
+  const sub = p.subramas.find((s) => s.id === liga.subrama)
+  const rama = sub && p.ramas.find((r) => r.id === sub.rama)
+  const madre = rama && p.madres.find((m) => m.id === rama.madre)
+  return { liga, sub, rama, madre, tabla: madre ? tablas[madre.id] : undefined }
+}
+
 /**
- * Las fuentes de la capa de conteo: una por liga aprobada, con la vista actual de su sub-rama. Una vista que no se
- * puede armar (tabla sin leer, receta rota) se omite.
+ * Las fuentes de la capa de conteo: una por liga aprobada, con la vista actual de su sub-rama. Si la vista no se
+ * puede armar (tabla sin leer, receta rota), la fuente queda con una vista vacía: conserva el nombre de su sub-rama
+ * (el grupo) y sus filas quedan sin roles.
  */
 export function fuentesDeConteo(p: Proyecto, tablas: Record<string, Tabla>): FuenteConteo[] {
-  const out: FuenteConteo[] = []
-  for (const liga of ligasDeConteo(p)) {
-    const sub = p.subramas.find((s) => s.id === liga.subrama)
-    const rama = sub && p.ramas.find((r) => r.id === sub.rama)
-    const madre = rama && p.madres.find((m) => m.id === rama.madre)
+  return ligasDeConteo(p).map((liga) => {
+    const { sub, madre } = partesDeFuente(p, tablas, liga)
+    let vista = VISTA_VACIA
     try {
-      const vista = vistaDe(p, tablas, { subrama: liga.subrama })
-      out.push({ subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga, columnaLlaveFila: madre?.llaveFila ?? undefined })
+      vista = vistaDe(p, tablas, { subrama: liga.subrama })
     } catch {
-      // la fuente se omite: sus filas cuentan igual (están en el resultado aprobado), sin grupo ni roles
+      // sin vista: las filas cuentan igual (están en el resultado aprobado), con su grupo y sin roles
     }
-  }
-  return out
+    return { subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga, columnaLlaveFila: madre?.llaveFila ?? undefined }
+  })
+}
+
+/**
+ * Todo aquello de lo que dependen las personas del proyecto, como lista de referencias: si ninguna cambió (mismos
+ * objetos, en el mismo orden), las personas no pueden haber cambiado y no hace falta recalcularlas.
+ */
+export function entradasDePersonas(p: Proyecto, tablas: Record<string, Tabla>): unknown[] {
+  return ligasDeConteo(p).flatMap((liga) => {
+    const { sub, rama, madre, tabla } = partesDeFuente(p, tablas, liga)
+    return [liga, sub, rama, madre, tabla]
+  })
+}
+
+/** ¿Dos listas de personas dicen lo mismo? (para conservar la misma lista cuando un recálculo no cambia nada) */
+export function mismasPersonas(a: RawPerson[], b: RawPerson[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  return a.every((x, i) => {
+    const y = b[i]
+    return x.llave === y.llave && x.grupo === y.grupo && x.edificio === y.edificio && x.nivel === y.nivel
+      && x.nivelClave === y.nivelClave && x.flotante === y.flotante && x.tipoUso === y.tipoUso
+      && x.vicerrectoria === y.vicerrectoria && x.direccion === y.direccion
+      && x.espacios.length === y.espacios.length && x.espacios.every((g, j) => g === y.espacios[j])
+  })
 }
 
 /** El resultado de la capa de conteo: el de la aprobación más reciente (por fecha; empate: la posterior en el proyecto). */
