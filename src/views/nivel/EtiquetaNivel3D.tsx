@@ -1,6 +1,6 @@
 // Etiqueta del 3D con la capa «Empleados» (color por «Personas»): el total de personas de cada nivel, flotando sobre su
 // losa (centro de sus huellas, arriba del nivel). Va dentro del Canvas; no recibe el puntero.
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Html } from '@react-three/drei'
 import { trisCentroid } from '../../engine/geometry.ts'
 import { fmt } from '../../engine/format.ts'
@@ -23,6 +23,7 @@ export function EtiquetaNivel3D({
   dibujado: (s: Space) => boolean
   sep: number
 }) {
+  const listo = useDespuesDelMontaje()
   const etiquetas = useMemo(() => {
     const resumen = resumenNiveles(spaces, people, grupos)
     // centro (ponderado por área) y tope de los espacios dibujados de cada nivel
@@ -44,6 +45,7 @@ export function EtiquetaNivel3D({
     })
   }, [spaces, people, grupos, dibujado, sep])
 
+  if (!listo) return null
   return (
     <>
       {etiquetas.map(({ r, x, y, z }) => (
@@ -58,4 +60,21 @@ export function EtiquetaNivel3D({
       ))}
     </>
   )
+}
+
+/**
+ * false durante el primer cuadro. Cada <Html> de drei es su propia raíz de React (createRoot al montar, unmount al
+ * desmontar o al cambiar su contenedor). React Three Fiber monta la escena de un Canvas nuevo de forma síncrona dentro
+ * del commit de react-dom: si las etiquetas ya están ahí, StrictMode (y el cambio de contenedor cuando se conectan los
+ * eventos) desmonta esas raíces en pleno commit, y React avisa «Attempted to synchronously unmount a root while React
+ * was already rendering» una vez por etiqueta, con riesgo de perder alguna. Montarlas un cuadro después las saca de
+ * ese commit (y los eventos ya están conectados, así que su contenedor ya no cambia).
+ */
+function useDespuesDelMontaje(): boolean {
+  const [listo, setListo] = useState(false)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setListo(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  return listo
 }
