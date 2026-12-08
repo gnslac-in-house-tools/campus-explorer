@@ -154,6 +154,10 @@ export function Plan2D() {
   const edificios = useMemo(() => [...new Set(pr.spaces.map((s) => s.edificio))].sort(ordenEdificios), [pr])
   const vrFoco = useVrFoco()
   const esq = useMemo(() => esquema(colorBy, pr.spaces, pr.people, params, vrFoco), [colorBy, pr, params, vrFoco])
+  // vista previa del asistente de liga: verde ligado, rojo sin fila, gris el resto
+  const resaltado = useApp((s) => s.resaltado)
+  const colorDe = (s: Space): string =>
+    resaltado ? (resaltado.ligados.has(s.guid) ? 'var(--st-good)' : resaltado.sinFila.has(s.guid) ? 'var(--st-crit)' : 'var(--ink-tertiary)') : esq.color(s)
   const porColor = colorBy === 'edificio'
   // el plano de conjunto (vialidades, banquetas, edificios vecinos…), en trazos ya armados
   const trazosContexto = useMemo(
@@ -381,8 +385,8 @@ export function Plan2D() {
                 <path
                   key={s.guid}
                   d={triPath(s.tris)}
-                  fill={esq.color(s)}
-                  stroke={esq.color(s)}
+                  fill={colorDe(s)}
+                  stroke={colorDe(s)}
                   strokeWidth={u * 0.3}
                   opacity={visibles.has(s.i) ? (hover?.tipo === 'edificio' && hover.e !== s.edificio ? 0.55 : 0.95) : 0.16}
                 />
@@ -429,7 +433,7 @@ export function Plan2D() {
                     }}
                     className="cursor-pointer"
                   >
-                    <path d={triPath(s.tris)} fill={esq.color(s)} opacity={on ? 0.92 : 0.18} stroke={esq.color(s)} strokeWidth={u * 0.3} />
+                    <path d={triPath(s.tris)} fill={colorDe(s)} opacity={on ? 0.92 : 0.18} stroke={colorDe(s)} strokeWidth={u * 0.3} />
                     <path d={edgePath(s.edges)} fill="none" stroke="var(--panel)" strokeWidth={u} />
                   </g>
                 )

@@ -18,6 +18,8 @@ import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fue
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
 import { VentanaDatos } from './views/datos/VentanaDatos.tsx'
 import { NuevaMadre } from './views/datos/NuevaMadre.tsx'
+import { Asistente } from './views/liga/Asistente.tsx'
+import { AvisoLigas } from './views/liga/AvisoLigas.tsx'
 import { BarButton, Icon, Segmented } from './views/controls.tsx'
 import { useTema } from './views/theme.ts'
 
@@ -85,6 +87,7 @@ export function App() {
     <div className="flex h-full flex-col overflow-y-auto lg:overflow-hidden">
       <TopBar />
       <AvisoCambioExterno />
+      <AvisoLigas />
       {vista ? (
         <VistaContext.Provider value={vista}>
           <Cuerpo />
@@ -96,6 +99,7 @@ export function App() {
       <VentanaDatos />
       <ElegirModelo />
       <NuevaMadre />
+      <Asistente />
     </div>
   )
 }

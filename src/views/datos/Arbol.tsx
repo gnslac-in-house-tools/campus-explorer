@@ -147,6 +147,7 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
   const cambiar = useProyecto((s) => s.cambiar)
   const huellaModelo = useApp((s) => s.huellaModelo)
   const hayExcel = useApp((s) => (s.clasificados?.excels.length ?? 0) > 0)
+  const hayModelo = useApp((s) => !!s.dataSinCapas)
   const set = useApp((s) => s.set)
   const [renombrando, setRenombrando] = useState<string | null>(null)
   const [borrando, setBorrando] = useState<NodoDatos | null>(null)
@@ -312,7 +313,12 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                             renombrar={renombrando === s.id ? <CampoNombre inicial={s.nombre} onListo={(n) => renombrar('subrama', s.id, n)} /> : undefined}
                             acciones={
                               <>
-                                <button disabled className={ACCION} title="Disponible en la siguiente fase">
+                                <button
+                                  onClick={() => set({ asistente: { subrama: s.id, liga: ligasDe(s.id).find((l) => l.tipo === 'id')?.id ?? null } })}
+                                  disabled={!hayModelo}
+                                  className={ACCION}
+                                  title={hayModelo ? 'Ligar las filas de esta sub-rama a los espacios del modelo por ID' : 'Primero se tiene que leer el modelo'}
+                                >
                                   Ligar…
                                 </button>
                                 <button onClick={() => setRenombrando(s.id)} className={ACCION}>
@@ -335,6 +341,13 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                                 icono={<IconoLiga estado={e} />}
                                 titulo={`${l.tipo === 'id' ? 'Liga por ID' : 'Liga por propiedades'} → ${capa}`}
                                 detalle={<span className={e === 'desactualizada' ? 'text-status-over' : 'text-ink-secondary'}>{TEXTO_LIGA[e]}</span>}
+                                acciones={
+                                  l.tipo === 'id' ? (
+                                    <button onClick={() => set({ asistente: { subrama: s.id, liga: l.id } })} disabled={!hayModelo} className={ACCION}>
+                                      Revisar
+                                    </button>
+                                  ) : undefined
+                                }
                               />
                             )
                           })}

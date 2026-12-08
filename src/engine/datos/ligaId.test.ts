@@ -122,6 +122,42 @@ describe('ligarPorId', () => {
     ])
   })
 
+  it('ID con 2+ geometrías: si la tabla difiere de la anterior de CUALQUIERA, es conflicto con cada anterior distinta', () => {
+    const v = vista([['1-101', 'Oficina', 'A']])
+    const r = ligarPorId(v, liga(), [
+      esp('g1', '1-101', { Nombre: 'Oficina' }),
+      esp('g2', '1-101', { Nombre: 'Sala' }),
+      esp('g3', '1-101', { Nombre: 'Bodega' }),
+      esp('g4', '1-101', { Nombre: '' }),
+    ])
+    expect(r.conflictos).toEqual([{
+      id: '1-101', campo: 'Nombre',
+      opciones: [
+        { valor: 'Oficina', n: 1, origen: 'tabla' },
+        { valor: 'Bodega', n: 0, origen: 'anterior' },
+        { valor: 'Sala', n: 0, origen: 'anterior' },
+      ],
+    }])
+    expect(r.asignados.g1.Nombre).toBeUndefined()
+    expect(r.asignados.g2['Dirección']).toBe('A')
+    // todas iguales a la tabla (o vacías): sin conflicto
+    const r2 = ligarPorId(v, liga(), [esp('g1', '1-101', { Nombre: 'Oficina' }), esp('g2', '1-101')])
+    expect(r2.conflictos).toEqual([])
+    expect(r2.asignados.g2.Nombre).toBe('Oficina')
+  })
+
+  it('una columna con otro nombre y rol «nombre» asigna «Nombre»; una Decisión sobre «Nombre» se aplica', () => {
+    const v = vista([['1-101', 'Oficina'], ['1-101', 'Sala']], ['ID', 'Descripción'])
+    const l = liga({ roles: { id: 'ID', nombre: 'Descripción' } })
+    const r = ligarPorId(v, l, [esp('g1', '1-101')])
+    expect(r.conflictos.map((c) => c.campo)).toEqual(['Nombre'])
+    const r2 = ligarPorId(v, { ...l, decisiones: [{ id: '1-101', campo: 'Nombre', valor: 'Sala' }] }, [esp('g1', '1-101')])
+    expect(r2.conflictos).toEqual([])
+    expect(r2.asignados.g1).toEqual({ Nombre: 'Sala' })
+    const r3 = ligarPorId(vista([['1-101', 'Oficina']], ['ID', 'Descripción']), l, [esp('g1', '1-101')])
+    expect(r3.asignados.g1).toEqual({ Nombre: 'Oficina' })
+  })
+
   it('lanza si la liga no tiene columna de ID en la vista', () => {
     expect(() => ligarPorId(vista([]), liga({ roles: {}, llaves: [] }), [])).toThrow('La liga no tiene columna de ID')
     expect(() => ligarPorId(vista([]), liga({ roles: { id: 'Nada' } }), [])).toThrow('La liga no tiene columna de ID')

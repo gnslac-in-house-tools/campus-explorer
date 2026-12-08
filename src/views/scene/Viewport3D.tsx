@@ -72,6 +72,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
   const ocultar = useApp((s) => s.ocultar)
   const seleccion = useApp((s) => s.seleccion)
   const params = useApp((s) => s.params)
+  const resaltado = useApp((s) => s.resaltado)
   const foco = useApp((s) => edificioFoco(s.filtros))
   // edificios filtrados: se aíslan y la cámara los encuadra (uno o varios, aunque estén lejos); sin filtro, el conjunto
   const focos = useApp((s) => s.filtros.edificio)
@@ -99,7 +100,10 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
       pr.spaces,
       (s) => {
         // aislado: los espacios de los demás edificios no se dibujan
-        const base = c(esq.color(s))
+        // vista previa del asistente de liga: verde ligado, rojo sin fila, gris el resto
+        const base = c(
+          resaltado ? (resaltado.ligados.has(s.guid) ? 'var(--st-good)' : resaltado.sinFila.has(s.guid) ? 'var(--st-crit)' : 'var(--ink-tertiary)') : esq.color(s),
+        )
         if (pendientes.includes(s.edificio)) return base
         if (tecla && (focos.length || pendientes.length) && !focos.includes(s.edificio)) return base.clone().lerp(fondo, 0.94)
         if (focos.length && !focos.includes(s.edificio)) return null
@@ -109,7 +113,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
       sep,
     )
     // tema: los colores CSS cambian con él
-  }, [pr, esq, visibles, ocultar, sep, tema, focos, tecla, pendientes])
+  }, [pr, esq, visibles, ocultar, sep, tema, focos, tecla, pendientes, resaltado])
   useEffect(() => () => (malla.geo.dispose(), malla.aristas.dispose()), [malla])
 
   const edificios = useMemo(

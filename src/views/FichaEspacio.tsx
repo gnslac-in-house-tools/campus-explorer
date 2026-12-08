@@ -1,8 +1,10 @@
 // Ficha del espacio elegido. En escritorio flota sobre el visor y se arrastra por su encabezado (como en el Explorer
 // original); en pantallas chicas va al inicio del panel, debajo del visor.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVista } from '../state/derived.ts'
 import { useApp } from '../state/store.ts'
+import { useProyecto } from '../state/proyecto.ts'
+import { caracteristicasDe } from '../engine/datos/capas.ts'
 import { fmt, ratio } from '../engine/format.ts'
 import type { Space } from '../engine/types.ts'
 import { catVar, nombreEdificio } from './colors.ts'
@@ -51,6 +53,34 @@ function Barra({ label, n, total }: { label: string; n: number; total: number })
       </span>
       <span className="num text-right font-medium">{n}</span>
     </div>
+  )
+}
+
+/** Los campos que la capa «Espacios» (ligas por ID aprobadas) le da al espacio, con lo que traía el .3dm si difiere. */
+function Caracteristicas({ guid }: { guid: string }) {
+  const data = useApp((x) => x.data)
+  const ligas = useProyecto((x) => x.h.presente.ligas)
+  const capas = useProyecto((x) => x.h.presente.capas)
+  const lista = useMemo(() => {
+    const raw = data?.spaces.find((r) => r.guid === guid)
+    return raw ? caracteristicasDe(guid, raw.attrs, ligas, capas) : []
+  }, [data, guid, ligas, capas])
+  if (!lista.length) return null
+  return (
+    <>
+      <h3 className="eyebrow mt-3">Características</h3>
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-[3px] text-caption">
+        {lista.map((c) => (
+          <div key={c.campo} className="contents">
+            <dt className="text-ink-secondary">{c.campo}</dt>
+            <dd className="min-w-0 break-words text-right">
+              <span className="font-medium">{c.valor || '—'}</span>
+              {c.anterior !== null && <span className="block text-ink-secondary">antes en el .3dm: {c.anterior || 'vacío'}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
   )
 }
 
@@ -134,6 +164,8 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
           {attr('Nivel', s.nivelEtiqueta && s.nivelEtiqueta !== s.nivel ? `${s.nivel} · ${s.nivelEtiqueta}` : s.nivel)}
           {attr('Tipología', s.tipologia)}
         </dl>
+
+        <Caracteristicas guid={s.guid} />
 
         {(pv || geoRevisar || s.notas.length > 0) && (
           <>

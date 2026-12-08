@@ -1,7 +1,6 @@
 // Lógica pura de la ventana de datos (sin React): virtualización de la tabla, anchos de columna, filtros tipo
 // Excel, reordenar columnas, borrar en cascada y el estado de una liga en el árbol.
-import type { FiltroColumna, Liga, Proyecto } from '../../engine/datos/proyecto.ts'
-import type { Vista } from '../../engine/datos/recetas.ts'
+import type { FiltroColumna, Proyecto } from '../../engine/datos/proyecto.ts'
 import { huella, type Tabla } from '../../engine/datos/tabla.ts'
 
 export const ALTO_FILA = 28
@@ -65,22 +64,8 @@ export function moverColumna(columnas: string[], desde: number, hacia: number): 
   return r
 }
 
-export type EstadoLiga = 'sin' | 'pendiente' | 'aprobada' | 'desactualizada'
-
-/** Huella de los datos de una liga: la de la tabla de su sub-rama más la del modelo. */
-export const huellaDatos = (v: Vista, huellaModelo: string): string => huella(v.tabla) + huellaModelo
-
-/**
- * Estado de la liga de una sub-rama. Desactualizada: la huella guardada al aprobar ya no es la de la tabla actual
- * de la sub-rama más el modelo. Sin vista (el Excel no se pudo leer) o sin huella del modelo (todavía no se lee)
- * no se puede comparar: no se marca como desactualizada.
- */
-export function estadoLiga(l: Liga | undefined, vistaActual: Vista | null, huellaModelo: string | null): EstadoLiga {
-  if (!l) return 'sin'
-  if (!l.aprobada) return 'pendiente'
-  if (vistaActual && huellaModelo !== null && l.aprobada.huellaDatos !== huellaDatos(vistaActual, huellaModelo)) return 'desactualizada'
-  return 'aprobada'
-}
+// El estado de una liga vive en el motor (capas.ts); se re-exporta para el árbol.
+export { estadoLiga, huellaDatos, type EstadoLiga } from '../../engine/datos/capas.ts'
 
 export type NodoArbol = { tipo: 'madre' | 'rama' | 'subrama'; id: string }
 

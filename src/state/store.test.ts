@@ -3,7 +3,9 @@ import { carpetaEnMemoria } from '../io/carpetaMemoria.ts'
 import { cargarProyecto } from '../io/proyectoArchivo.ts'
 import { DEFAULTS } from '../engine/params.ts'
 import { useProyecto } from './proyecto.ts'
-import { useApp } from './store.ts'
+import { conCapas, useApp } from './store.ts'
+import type { Dataset, RawSpace } from '../engine/types.ts'
+import type { Liga } from '../engine/datos/proyecto.ts'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -43,5 +45,36 @@ describe('parámetros de la calculadora en el archivo de proyecto', () => {
     useApp.getState().resetParams()
     expect(useProyecto.getState().h.presente.parametros).toBeNull()
     expect(useApp.getState().params).toEqual(DEFAULTS)
+  })
+})
+
+describe('capa «Espacios» en el tablero', () => {
+  const espacio = (guid: string, attrs: Record<string, string>): RawSpace => ({
+    guid, layer: '', attrs, tris: [], edges: [], area: 0, areaCaras: 0, z0: 0, h: 0, sinGeometria: true,
+  })
+  const liga: Liga = {
+    id: 'l1', subrama: 's1', capa: 'espacios', tipo: 'id', llaves: [], llaveGranular: null, roles: {}, valorFlotante: null,
+    decisiones: [], multiEspacio: {},
+    aprobada: {
+      fecha: '', autor: '', huellaDatos: '', llavesFilas: [],
+      resultado: { asignados: { g1: { Nombre: 'Oficina' } }, sinFila: [], sinGeometria: [], duplicadosModelo: [], conflictos: [] },
+    },
+  }
+
+  it('aprobar una liga cambia `data`; deshacer la quita y rehacer la regresa', async () => {
+    await useProyecto.getState().abrir(carpetaEnMemoria({}))
+    const base = { spaces: [espacio('g1', { ID: '1', Nombre: 'Sala' })] } as Dataset
+    useApp.setState({ dataSinCapas: base, data: conCapas(base, useProyecto.getState().h.presente) })
+    expect(useApp.getState().data).toBe(base)
+    useProyecto.getState().cambiar((p) => ({ ...p, ligas: [...p.ligas, liga] }), 'Aprobar liga')
+    expect(useApp.getState().data?.spaces[0].attrs.Nombre).toBe('Oficina')
+    expect(useApp.getState().dataSinCapas?.spaces[0].attrs.Nombre).toBe('Sala')
+    useProyecto.getState().deshacer()
+    expect(useApp.getState().data?.spaces[0].attrs.Nombre).toBe('Sala')
+    useProyecto.getState().rehacer()
+    expect(useApp.getState().data?.spaces[0].attrs.Nombre).toBe('Oficina')
+    // una liga pendiente (sin aprobar) no escribe nada
+    useProyecto.getState().cambiar((p) => ({ ...p, ligas: [{ ...liga, aprobada: null }] }), 'Quitar aprobación')
+    expect(useApp.getState().data?.spaces[0].attrs.Nombre).toBe('Sala')
   })
 })

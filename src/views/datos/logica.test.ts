@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { anchosColumnas, borrarNodo, dependientes, estadoLiga, filtroDesdeMarcas, moverColumna, nombreNuevo, rangoVisible } from './logica.ts'
-import { proyectoVacio, type Liga, type Proyecto } from '../../engine/datos/proyecto.ts'
-import type { Vista } from '../../engine/datos/recetas.ts'
-import { huella } from '../../engine/datos/tabla.ts'
+import { anchosColumnas, borrarNodo, dependientes, filtroDesdeMarcas, moverColumna, nombreNuevo, rangoVisible } from './logica.ts'
+import { proyectoVacio, type Proyecto } from '../../engine/datos/proyecto.ts'
 
 describe('rangoVisible', () => {
   it('solo las filas visibles más 10 de margen, sin salirse', () => {
@@ -42,29 +40,6 @@ describe('moverColumna', () => {
     expect(moverColumna(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd'])
     expect(moverColumna(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c'])
     expect(moverColumna(['a', 'b'], 1, 1)).toEqual(['a', 'b'])
-  })
-})
-
-describe('estadoLiga', () => {
-  const vista: Vista = { tabla: { columnas: ['ID'], filas: [['1'], ['2']] }, llaves: ['1', '2'], faltantes: [] }
-  const base: Liga = {
-    id: 'l', subrama: 's', capa: 'espacios', tipo: 'id', llaves: [], llaveGranular: null, roles: {}, valorFlotante: null,
-    decisiones: [], multiEspacio: {}, aprobada: null,
-  }
-  const aprobada = (huellaDatos: string): Liga => ({
-    ...base, aprobada: { fecha: '', autor: '', huellaDatos, llavesFilas: [], resultado: {} },
-  })
-  it('sin liga, pendiente, aprobada y desactualizada', () => {
-    expect(estadoLiga(undefined, vista, 'm')).toBe('sin')
-    expect(estadoLiga(base, vista, 'm')).toBe('pendiente')
-    expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, 'm')).toBe('aprobada')
-    expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, 'otro')).toBe('desactualizada')
-    // sin vista (el Excel no se pudo leer) no se puede saber: se queda como aprobada
-    expect(estadoLiga(aprobada('x'), null, 'm')).toBe('aprobada')
-  })
-  it('sin huella del modelo (todavía no se lee) no se sabe si cambió: se queda como aprobada', () => {
-    expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, null)).toBe('aprobada')
-    expect(estadoLiga(aprobada('otra'), vista, null)).toBe('aprobada')
   })
 })
 

@@ -12,6 +12,7 @@ export const CAMPO_DE_ROL: Record<Rol, string> = {
 
 /** Un espacio del modelo: `anterior` es su User Text previo (sin 'ID'). */
 export interface EspacioLiga { guid: string; id: string; anterior: Record<string, string> }
+/** `n`: cuántas filas traen el valor (0 en las de origen «anterior», que vienen del modelo y no de filas). */
 export interface OpcionConflicto { valor: string; n: number; origen: 'tabla' | 'anterior' }
 export interface Conflicto { id: string; campo: string; opciones: OpcionConflicto[] }
 
@@ -102,10 +103,11 @@ export function ligarPorId(v: Vista, liga: Liga, espacios: EspacioLiga[]): Resul
         if (valor !== '') cuentas.set(valor, (cuentas.get(valor) ?? 0) + 1)
       }
       if (cuentas.size === 0) continue
-      const anterior = geos.map((g) => g.anterior[campo] ?? '').find((a) => a !== '') ?? ''
+      // lo anterior se toma por geometría (un ID repetido en el modelo puede traer valores distintos)
+      const anteriores = [...new Set(geos.map((g) => g.anterior[campo] ?? '').filter((a) => a !== ''))].sort(comparar)
       if (cuentas.size === 1) {
         const [valor] = cuentas.keys()
-        if (anterior === '' || anterior === valor) {
+        if (anteriores.every((a) => a === valor)) {
           asignado[campo] = valor
           continue
         }
@@ -113,7 +115,8 @@ export function ligarPorId(v: Vista, liga: Liga, espacios: EspacioLiga[]): Resul
       const opciones: OpcionConflicto[] = [...cuentas]
         .map(([valor, n]) => ({ valor, n, origen: 'tabla' as const }))
         .sort((a, b) => b.n - a.n || comparar(a.valor, b.valor))
-      if (anterior !== '' && !cuentas.has(anterior)) opciones.push({ valor: anterior, n: 0, origen: 'anterior' })
+      // cada anterior distinta (y que no esté ya en la tabla) es una opción; n = 0 porque no viene de filas
+      for (const a of anteriores) if (!cuentas.has(a)) opciones.push({ valor: a, n: 0, origen: 'anterior' })
       conflictos.push({ id, campo, opciones })
     }
     for (const g of geos) asignados[g.guid] = { ...asignado }

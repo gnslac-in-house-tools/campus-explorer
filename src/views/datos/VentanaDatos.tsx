@@ -11,6 +11,7 @@ import { Icon } from '../controls.tsx'
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from '../Dialogo.tsx'
 import { AvisoCambioExterno, IndicadorGuardado } from '../Fuentes.tsx'
 import { Arbol } from './Arbol.tsx'
+import { AvisoLigas } from '../liga/AvisoLigas.tsx'
 import { TablaDatos } from './TablaDatos.tsx'
 import { SelectorColumnas } from './SelectorColumnas.tsx'
 import { BotonFiltro, MenuFiltro } from './MenuFiltro.tsx'
@@ -260,7 +261,9 @@ export function VentanaDatos() {
   const futuro = useProyecto((s) => s.h.futuro)
   const deshacer = useProyecto((s) => s.deshacer)
   const rehacer = useProyecto((s) => s.rehacer)
-  if (!abierta || !carpeta) return null
+  // con el asistente de liga abierto se ve el visor (su vista previa pinta el 3D y la planta)
+  const asistente = useApp((s) => !!s.asistente)
+  if (!abierta || !carpeta || asistente) return null
   const n = nodoValido(p, nodo)
   const elegir = (x: NodoDatos | null) => set({ nodoDatos: x })
   const atras = pasado[pasado.length - 1]?.etiqueta
@@ -288,6 +291,7 @@ export function VentanaDatos() {
       </header>
       {/* la franja de la barra superior queda tapada por esta ventana: aquí también */}
       <AvisoCambioExterno />
+      <AvisoLigas />
       <div className="flex min-h-0 flex-1">
         <aside className="w-72 shrink-0 border-r border-separator bg-panel">
           <Arbol nodo={n} onElegir={elegir} />

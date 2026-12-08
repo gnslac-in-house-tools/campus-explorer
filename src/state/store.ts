@@ -8,6 +8,8 @@ import { readBases } from '../io/readDrawing.ts'
 import type { ArchivoContexto } from '../io/contexto.ts'
 import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
+import type { Proyecto } from '../engine/datos/proyecto.ts'
+import { aplicarLigas } from '../engine/datos/capas.ts'
 import { useProyecto } from './proyecto.ts'
 import { guardarVista, vistaGuardada } from './guardado.ts'
 
@@ -29,6 +31,19 @@ const FILTROS_VACIOS: Record<FiltroKey, string[]> = { edificio: [], nivel: [], c
 /** El edificio en foco: hay exactamente un edificio en el filtro. Sin foco se ve el conjunto. */
 export const edificioFoco = (f: Record<FiltroKey, string[]>): string | null => (f.edificio.length === 1 ? f.edificio[0] : null)
 
+/** Resaltado de la vista previa del asistente de liga (guids): verde ligados, rojo sin fila, gris el resto. */
+export interface Resaltado { ligados: Set<string>; sinFila: Set<string> }
+
+/** El asistente de liga abierto: para qué sub-rama y, si se revisa, qué liga. */
+export interface AsistenteAbierto { subrama: string; liga: string | null }
+
+/** El dataset con las capas de características aprobadas del proyecto (en su orden; gana la posterior). */
+export function conCapas(d: Dataset | null, p: Proyecto): Dataset | null {
+  if (!d) return null
+  const spaces = aplicarLigas(d.spaces, p.ligas, p.capas)
+  return spaces === d.spaces ? d : { ...d, spaces }
+}
+
 /** Lectura del modelo y lo demás de la carpeta. */
 export interface Carga {
   estado: 'cargando' | 'ok' | 'error'
@@ -44,6 +59,9 @@ export interface Elegidos {
 
 interface State {
   partes: Partes
+  /** Lo que se leyó de la carpeta, sin capas. */
+  dataSinCapas: Dataset | null
+  /** `dataSinCapas` con las capas de características aprobadas: lo que leen el tablero, el 3D y la planta. */
   data: Dataset | null
   /** Huella del modelo leído (ver huellaModelo). */
   huellaModelo: string | null
@@ -80,6 +98,10 @@ interface State {
   /** Ventana de datos (pantalla completa). */
   datos: boolean
   nodoDatos: NodoDatos | null
+  /** Asistente de liga abierto (o null). */
+  asistente: AsistenteAbierto | null
+  /** Vista previa del asistente en el 3D y la planta (o null: colores normales). */
+  resaltado: Resaltado | null
 
   /** Abre una carpeta: el archivo de proyecto, qué modelo usar, la tabla madre si falta, y lee el modelo. */
   usarCarpeta: (c: Carpeta) => Promise<void>
@@ -130,6 +152,7 @@ export const useApp = create<State>((set, get) => {
   const v = vistaGuardada<State>()
   return {
     partes: {},
+    dataSinCapas: null,
     data: null,
     huellaModelo: null,
     carga: null,
@@ -156,6 +179,8 @@ export const useApp = create<State>((set, get) => {
     panelCarpeta: false,
     datos: false,
     nodoDatos: null,
+    asistente: null,
+    resaltado: null,
 
     async usarCarpeta(c) {
       const gen = ++generacion
@@ -169,8 +194,11 @@ export const useApp = create<State>((set, get) => {
           abriendo: false,
           clasificados: cl,
           partes: {},
+          dataSinCapas: null,
           data: null,
           huellaModelo: null,
+          asistente: null,
+          resaltado: null,
           carga: null,
           preguntaModelo: null,
           nuevaMadre: false,
@@ -198,7 +226,7 @@ export const useApp = create<State>((set, get) => {
 
     async cargarDesdeCarpeta(c, elegidos) {
       const gen = ++generacion
-      set({ carga: { estado: 'cargando', mensaje: `Leyendo ${elegidos.modelo}…` }, partes: {}, data: null, huellaModelo: null })
+      set({ carga: { estado: 'cargando', mensaje: `Leyendo ${elegidos.modelo}…` }, partes: {}, dataSinCapas: null, data: null, huellaModelo: null })
       try {
         // plantas.json y contexto.json como los clasifica `clasificar` (sin distinguir mayúsculas)
         const cl = clasificar((await c.listar()).map((a) => a.nombre))
@@ -237,7 +265,14 @@ export const useApp = create<State>((set, get) => {
           contexto,
         }
         const huella = huellaModelo(modelo.spaces)
-        set({ partes, data: dataset(partes), huellaModelo: huella, carga: { estado: 'ok', mensaje: elegidos.modelo } })
+        const base = dataset(partes)
+        set({
+          partes,
+          dataSinCapas: base,
+          data: conCapas(base, useProyecto.getState().h.presente),
+          huellaModelo: huella,
+          carga: { estado: 'ok', mensaje: elegidos.modelo },
+        })
         const pr = useProyecto.getState()
         const m = pr.h.presente.modelo
         if (pr.carpeta === c && (!m || m.archivo !== elegidos.modelo || m.huella !== huella)) {
@@ -292,10 +327,15 @@ export const useApp = create<State>((set, get) => {
   }
 })
 
-// los parámetros siguen al proyecto: al abrir, al cambiar, al deshacer y al recargar la versión de otra persona
+// los parámetros y las capas siguen al proyecto: al abrir, al cambiar, al deshacer y al recargar la versión de otra
+// persona
 useProyecto.subscribe((s, antes) => {
   const p = s.h.presente.parametros
   if (p !== antes.h.presente.parametros) useApp.setState({ params: paramsDe(p) })
+  const { ligas, capas } = s.h.presente
+  if (ligas !== antes.h.presente.ligas || capas !== antes.h.presente.capas) {
+    useApp.setState((a) => ({ data: conCapas(a.dataSinCapas, s.h.presente) }))
+  }
 })
 
 // la vista sigue igual al recargar (donde el navegador deja guardar; ver guardado.ts)
