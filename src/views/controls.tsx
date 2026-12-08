@@ -8,7 +8,6 @@ export function Segmented<T extends string>({
   label,
   size = 'md',
   wrap = false,
-  quieto = false,
 }: {
   value: T
   options: { value: T; label: ReactNode; disabled?: boolean; title?: string }[]
@@ -17,11 +16,10 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md'
   /** Que las opciones bajen de renglón si no caben (en paneles angostos). */
   wrap?: boolean
-  /** Sin riel de fondo: la opción activa con un fondo tenue (para barras donde el riel hace ruido). */
-  quieto?: boolean
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`inline-flex max-w-full flex-wrap rounded-segment p-[2px] ${quieto ? 'gap-0.5' : 'bg-fill'} ${wrap ? '' : 'shrink-0 flex-nowrap'}`}>
+    // sin riel de fondo: las opciones en gris y la elegida con un fondo tenue (el riel con pastilla blanca hacía ruido)
+    <div role="radiogroup" aria-label={label} className={`inline-flex max-w-full flex-wrap gap-0.5 ${wrap ? '' : 'shrink-0 flex-nowrap'}`}>
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -33,14 +31,69 @@ export function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={`pressable whitespace-nowrap rounded-segment-pill font-medium ${size === 'sm' ? 'px-2 py-[3px] text-caption' : 'px-3 py-1 text-label'} ${
-              on ? (quieto ? 'bg-hover text-ink' : 'bg-panel text-ink shadow-control') : quieto ? 'text-ink-secondary hover:bg-hover hover:text-ink' : 'text-ink-segment hover:text-ink'
-            } disabled:opacity-40 disabled:hover:text-ink-segment`}
+              on ? 'bg-hover text-ink' : 'text-ink-secondary hover:bg-hover hover:text-ink'
+            } disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary`}
           >
             {o.label}
           </button>
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Selector compacto «Etiqueta Valor ⌄» para listas largas de opciones (en vez de un segmentado con todas a la vista).
+ * Mide lo que mide la opción elegida.
+ */
+export function Selector<T extends string>({
+  etiqueta,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  etiqueta: string
+  label: string
+  value: T
+  options: { value: T; label: string; title?: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <label className="pressable relative flex h-[28px] shrink-0 items-center gap-1.5 rounded-control pl-2 pr-6 text-caption hover:bg-hover">
+      <span className="text-ink-secondary">{etiqueta}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        aria-label={label}
+        className="cursor-pointer appearance-none bg-transparent font-medium text-ink outline-none [field-sizing:content]"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} title={o.title}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden className="pointer-events-none absolute right-1.5 text-ink-secondary">
+        <Icon name="chevron" size={13} />
+      </span>
+    </label>
+  )
+}
+
+/** Botón de ícono sin caja: gris, con fondo tenue al pasar el puntero o si está activo. */
+export function BotonIcono({ label, onClick, children, active, disabled }: { label: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      disabled={disabled}
+      className={`pressable grid h-[28px] w-[28px] shrink-0 place-items-center rounded-control ${active ? 'bg-hover text-ink' : 'text-ink-secondary hover:bg-hover hover:text-ink'} disabled:opacity-35 disabled:hover:bg-transparent`}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -81,7 +134,7 @@ export function BarButton({
       aria-pressed={active}
       disabled={disabled}
       className={`pressable inline-flex h-[32px] min-w-[32px] items-center justify-center gap-1.5 rounded-control px-2 text-label font-medium ${
-        active ? 'bg-ink text-on-ink' : 'text-ink hover:bg-hover'
+        active ? 'bg-hover text-ink' : 'text-ink hover:bg-hover'
       } disabled:opacity-40`}
     >
       {children}

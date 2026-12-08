@@ -1,5 +1,5 @@
 // Franja de KPIs en dos filas: la del modelo (m², puestos, densidades, colaboración, socialización y datos
-// verificados, con acento amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
+// verificados, con su barra de avance en amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
 // flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que la flechita junto a «Colaboradores» expande.
 // Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Al pasar el puntero (o al dar clic, en
 // pantallas táctiles) sobre una cifra se abre un panel con de dónde sale: su fórmula y la cuenta. Se cierra al alejarse.
@@ -72,7 +72,7 @@ function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acen
   // compacta: una sola línea (nombre, cifra y unidad), un tercio de la altura de las celdas del modelo
   if (compacta)
     return (
-      <div {...props} aria-describedby={abierta ? `info-${k.id}` : undefined} className="flex min-w-0 cursor-help items-baseline gap-1.5 bg-panel-sunken px-3 py-1.5 text-left sm:px-4 lg:min-w-[9.5rem] lg:flex-1">
+      <div {...props} aria-describedby={abierta ? `info-${k.id}` : undefined} className="flex min-w-0 cursor-help items-baseline gap-1.5 rounded-control bg-panel-sunken px-3 py-1.5 text-left hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1">
         <span className="eyebrow min-w-0 truncate lg:shrink-0 lg:overflow-visible">{k.label}</span>
         <span className="num ml-auto whitespace-nowrap text-label font-semibold lg:ml-0">{k.display}</span>
         {k.unit && <span className="hidden truncate text-caption text-ink-secondary xl:inline">{k.unit}</span>}
@@ -83,21 +83,20 @@ function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acen
     <div
       {...props}
       aria-describedby={abierta ? `info-${k.id}` : undefined}
-      className={`group relative flex min-w-0 cursor-help flex-col items-start gap-0.5 px-3 py-2.5 text-left sm:px-4 lg:min-w-[9.5rem] lg:flex-1 ${acento ? 'bg-[color-mix(in_srgb,var(--st-warn)_9%,var(--panel))]' : 'bg-panel'}`}
+      className="group relative flex min-w-0 cursor-help flex-col items-start gap-0.5 rounded-control bg-panel px-3 py-2.5 text-left hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1"
     >
-      {/* acento amarillo: el dato verificado es la confianza de todo lo demás */}
-      {acento && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: 'var(--st-warn)' }} />}
       <span className="eyebrow">{k.label}</span>
       <span className={`num flex items-baseline gap-1.5 ${grande ? 'text-hero' : 'text-title'}`}>
         <span>{k.display}</span>
         {k.unit && <span className="text-[0.45em] font-medium tracking-normal text-ink-secondary">{k.unit}</span>}
       </span>
       {avance != null && (
-        <span aria-hidden className="my-0.5 h-[4px] w-full overflow-hidden rounded-pill bg-separator">
+        // el amarillo solo en la barra: el dato verificado es la confianza de todo lo demás
+        <span aria-hidden className="my-0.5 h-[3px] w-full overflow-hidden rounded-pill bg-separator">
           <span className="block h-full rounded-pill" style={{ width: `${avance}%`, background: 'var(--st-warn)' }} />
         </span>
       )}
-      <span className="line-clamp-2 text-caption text-ink-secondary lg:line-clamp-1">{k.estado ? <Estado estado={k.estado} texto={k.sub} /> : k.sub}</span>
+      <span className="line-clamp-2 text-caption text-ink-tertiary lg:line-clamp-1">{k.estado ? <Estado estado={k.estado} texto={k.sub} /> : k.sub}</span>
       {info}
     </div>
   )
@@ -164,8 +163,8 @@ export function KpiStrip() {
   const foco = useFoco()
   return (
     <section aria-label="Indicadores de la vista" className="panel mx-gutter shrink-0 overflow-hidden" style={anilloFoco(foco)}>
-      {/* fila del modelo. Celular: rejilla de 2 (3 en tableta) con líneas de 1px; escritorio: una fila */}
-      <div className="grid grid-cols-2 gap-px bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:divide-x lg:divide-separator lg:bg-transparent lg:overflow-x-auto lg:no-scrollbar">
+      {/* fila del modelo. Celular: rejilla de 2 (3 en tableta) con líneas de 1px; escritorio: una fila sin divisiones (el aire separa) */}
+      <div className="grid grid-cols-2 gap-px bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:bg-transparent lg:overflow-x-auto lg:no-scrollbar">
         <Alcance />
         {KPIS_PRINCIPALES.map((id, i) => (
           <Celda key={id} k={kpis[id]} grande={i === 0} acento={id === 'verificados'} />
@@ -174,7 +173,7 @@ export function KpiStrip() {
       {/* fila de colaboradores, en gris: compacta (una línea) por omisión; el botón de «Cifras de» la expande */}
       <div
         id="kpis-colaboradores"
-        className="grid grid-cols-2 gap-px border-t border-separator bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:divide-x lg:divide-separator lg:overflow-x-auto lg:bg-panel-sunken lg:no-scrollbar [&>button]:bg-panel-sunken"
+        className="grid grid-cols-2 gap-px border-t border-separator bg-separator sm:grid-cols-3 lg:flex lg:items-stretch lg:gap-0 lg:overflow-x-auto lg:bg-panel-sunken lg:no-scrollbar [&>button]:bg-panel-sunken"
       >
         <div className={`col-span-full flex shrink-0 items-center gap-2 bg-panel-sunken px-4 lg:w-[17rem] lg:max-w-[17rem] ${mas ? 'py-1.5 lg:py-0' : 'py-1.5'}`}>
           <Icon name="people" size={mas ? 16 : 14} />

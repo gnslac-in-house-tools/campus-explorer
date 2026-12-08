@@ -112,7 +112,6 @@ export function BarraVisor() {
           <Segmented
             label="Vista"
             size="sm"
-            quieto
             value={vista}
             onChange={(v) => set({ vista: v })}
             options={[

@@ -2,7 +2,7 @@
 // Dirección, Edificio › Nivel), tres gráficas (treemap, donut, barras) y, en cada elemento, área (m²), % del área y
 // personas. Clic en un elemento: entra a él (y filtra todo el tablero); ↑ sube un nivel; ⇊ muestra todo el siguiente
 // nivel a la vez. Ctrl/⌘ + clic: suma o quita el elemento sin entrar (filtro cruzado).
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from 'react'
 import { useApp, type StatsDim, type StatsGrafica, type StatsMedida } from '../../state/store.ts'
 import { pasa, useVista } from '../../state/derived.ts'
 import { PAR, estadoPadre, padreEnFoco, toggleHijo, togglePadre } from '../../state/seleccion.ts'
@@ -10,7 +10,7 @@ import { arbol, SIN_DATO, type Nodo } from '../../engine/jerarquia.ts'
 import { fmt } from '../../engine/format.ts'
 import { ordenEdificios, ordenNivel } from '../../engine/params.ts'
 import { catVar, edificioVar, nombreEdificio, ordenCategoria, paletaVicerrectorias } from '../colors.ts'
-import { Icon, Segmented } from '../controls.tsx'
+import { BotonIcono, Icon, Segmented } from '../controls.tsx'
 
 const DIMS: { value: StatsDim; label: string; padre: string; hijo: string; todos: string }[] = [
   { value: 'espacio', label: 'Tipo de espacio', padre: 'Categoría', hijo: 'Tipo de espacio', todos: 'Todas las categorías' },
@@ -170,7 +170,7 @@ export function Stats() {
         <Segmented label="Jerarquía" size="sm" value={st.dim} onChange={(d) => set({ stats: { ...st, dim: d, expandir: false } })} options={DIMS.map((d) => ({ value: d.value, label: d.label, title: `${d.padre} › ${d.hijo}` }))} />
       </header>
 
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Segmented<StatsGrafica>
           label="Gráfica"
           size="sm"
@@ -241,7 +241,7 @@ export function Stats() {
 
       {st.grafica !== 'barras' && marcas.length > 0 && <Tabla {...props} />}
 
-      <p className="mt-2 text-caption text-ink-secondary">
+      <p className="mt-2 text-caption text-ink-tertiary">
         Clic en un elemento: {nivel === 0 ? `entra a ${dim.padre.toLowerCase()} y filtra el tablero` : 'lo elige y filtra el tablero'} · Ctrl/⌘ + clic: suma varios · % = parte del área mostrada
         {st.dim === 'organizacion' && '. Un espacio compartido se reparte en partes iguales; las personas cuentan en la vicerrectoría y dirección de su fila de la capa Empleados'}
         .
@@ -250,20 +250,7 @@ export function Stats() {
   )
 }
 
-function BotonDrill({ label, onClick, children, active, disabled }: { label: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      disabled={disabled}
-      className={`pressable grid h-[28px] w-[28px] place-items-center rounded-control border ${active ? 'border-ink bg-ink text-on-ink' : 'border-separator bg-panel hover:bg-hover'} disabled:opacity-35`}
-    >
-      {children}
-    </button>
-  )
-}
+const BotonDrill = BotonIcono
 
 interface GraficaProps {
   marcas: Marca[]

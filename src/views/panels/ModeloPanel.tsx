@@ -7,7 +7,7 @@ import { fmt, ratio } from '../../engine/format.ts'
 import { edificioNivel, type Celda } from '../../engine/metrics.ts'
 import { ordenEdificios, ordenNivel, type Referencia } from '../../engine/params.ts'
 import { nombreEdificio } from '../colors.ts'
-import { Icon, Section, Segmented } from '../controls.tsx'
+import { Icon, Section, Selector } from '../controls.tsx'
 import { Stats } from './Stats.tsx'
 import { FichaPanel } from '../FichaEspacio.tsx'
 
@@ -153,7 +153,7 @@ function Referencias() {
           fmtRef={(v) => `1 : ${fmt(1 / v, 2)}`}
         />
       </div>
-      <p className="mt-2 text-caption text-ink-secondary">Las referencias de densidad son en área bruta; la del modelo es neta: no son directamente comparables.</p>
+      <p className="mt-2 text-caption text-ink-tertiary">Las referencias de densidad son en área bruta; la del modelo es neta: no son directamente comparables.</p>
     </Section>
   )
 }
@@ -185,7 +185,7 @@ function EdificioNivel() {
   return (
     <Section title="Edificio × nivel" id="h-edn">
       <div className="mb-3">
-        <Segmented label="Métrica de la tabla" wrap size="sm" value={m} onChange={setM} options={METRICAS.map((x) => ({ value: x.k, label: x.l }))} />
+        <Selector etiqueta="Métrica" label="Métrica de la tabla" value={m} onChange={setM} options={METRICAS.map((x) => ({ value: x.k, label: x.l }))} />
       </div>
       <div className="overflow-x-auto">
         <table className="num w-full border-separate border-spacing-[2px] text-caption">
@@ -232,7 +232,7 @@ function EdificioNivel() {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-caption text-ink-secondary">Más intenso = valor más alto. Clic en una celda: filtra ese nivel y abre su planta.</p>
+      <p className="mt-2 text-caption text-ink-tertiary">Más intenso = valor más alto. Clic en una celda: filtra ese nivel y abre su planta.</p>
     </Section>
   )
 }
