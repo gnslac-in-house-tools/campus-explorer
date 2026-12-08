@@ -1,6 +1,7 @@
 // Distribución (la de gfit): barra superior, franja de KPIs, visor a la izquierda y panel a la derecha.
 import { useEffect } from 'react'
 import { useApp, type Tab } from './state/store.ts'
+import { useProyecto } from './state/proyecto.ts'
 import { VistaContext, useComputeVista } from './state/derived.ts'
 import { KpiStrip } from './views/KpiStrip.tsx'
 import { BarraFiltros } from './views/Filtros.tsx'
@@ -30,8 +31,28 @@ export function App() {
       else if (s.calculadora) s.set({ calculadora: false })
       else s.set({ seleccion: null })
     }
+    // Deshacer / rehacer del proyecto: Ctrl+Z (Cmd+Z en Mac), Ctrl+Y o Ctrl+Shift+Z. No se meten con el texto
+    // que se está escribiendo, ni con el asistente abierto (que maneja su propio Ctrl+Z).
+    const historial = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const k = e.key.toLowerCase()
+      const deshacer = k === 'z' && !e.shiftKey
+      const rehacer = k === 'y' || (k === 'z' && e.shiftKey)
+      if (!deshacer && !rehacer) return
+      const s = useProyecto.getState()
+      if (s.asistenteAbierto) return
+      const el = document.activeElement
+      if (el instanceof HTMLElement && (el.matches('input, textarea, select, [contenteditable]') || el.isContentEditable)) return
+      e.preventDefault()
+      if (deshacer) s.deshacer()
+      else s.rehacer()
+    }
     window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+    window.addEventListener('keydown', historial)
+    return () => {
+      window.removeEventListener('keydown', esc)
+      window.removeEventListener('keydown', historial)
+    }
   }, [cargarEntrada])
 
   return (
