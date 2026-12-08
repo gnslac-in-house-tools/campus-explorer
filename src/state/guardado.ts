@@ -49,22 +49,32 @@ export interface ArchivoGuardado {
 
 const DB = 'campus'
 const STORE = 'archivos'
+// Versión 2: se agrega el almacén `carpeta` (el handle de la carpeta de datos). `archivos` se conserva tal cual.
+const STORE_CARPETA = 'carpeta'
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1)
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE)
+    const r = indexedDB.open(DB, 2)
+    r.onupgradeneeded = () => {
+      const db = r.result
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
+      if (!db.objectStoreNames.contains(STORE_CARPETA)) db.createObjectStore(STORE_CARPETA)
+    }
     r.onsuccess = () => res(r.result)
     r.onerror = () => rej(r.error)
   })
 }
 
-async function tx<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+async function tx<T>(
+  modo: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest<T> | void,
+  store: string = STORE,
+): Promise<T | undefined> {
   const db = await abrir()
   try {
     return await new Promise<T | undefined>((res, rej) => {
-      const t = db.transaction(STORE, modo)
-      const r = fn(t.objectStore(STORE))
+      const t = db.transaction(store, modo)
+      const r = fn(t.objectStore(store))
       t.oncomplete = () => res(r ? r.result : undefined)
       t.onerror = () => rej(t.error)
       t.onabort = () => rej(t.error)
@@ -96,4 +106,28 @@ export async function archivosGuardados(): Promise<Partial<Record<Fuente, Archiv
 export async function borrarArchivos(): Promise<void> {
   if (!hayAlmacen) return
   await tx('readwrite', (s) => s.clear()).catch(() => undefined)
+}
+
+// ── carpeta de datos (File System Access) ────────────────────────────────────────────────────────────────────
+// El handle de la carpeta que eligió el usuario se guarda tal cual (IndexedDB sabe clonarlo) para reabrirla
+// en la siguiente visita. El permiso hay que volver a pedirlo con un gesto del usuario.
+const CLAVE_CARPETA = 'actual'
+
+export async function guardarHandleCarpeta(h: FileSystemDirectoryHandle): Promise<void> {
+  if (!hayAlmacen) return
+  await tx('readwrite', (s) => s.put(h, CLAVE_CARPETA), STORE_CARPETA).catch(() => undefined)
+}
+
+export async function handleCarpetaGuardado(): Promise<FileSystemDirectoryHandle | null> {
+  if (!hayAlmacen) return null
+  try {
+    return (await tx<FileSystemDirectoryHandle>('readonly', (s) => s.get(CLAVE_CARPETA), STORE_CARPETA)) ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function olvidarHandleCarpeta(): Promise<void> {
+  if (!hayAlmacen) return
+  await tx('readwrite', (s) => s.delete(CLAVE_CARPETA), STORE_CARPETA).catch(() => undefined)
 }
