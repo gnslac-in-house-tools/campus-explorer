@@ -178,16 +178,21 @@ export function hermanasDesactualizadas(p: Proyecto, tablas: Record<string, Tabl
 
 /**
  * Después de confirmar que las hermanas desactualizadas se cuentan con su tabla de hoy: su huella y sus llaves de fila
- * pasan a las de hoy (su fecha, autor y resultado se quedan), para que su aviso no siga diciendo que algo cambió.
+ * pasan a las de hoy, para que su aviso no siga diciendo que algo cambió, y guardan `resultado`, el de la capa recién
+ * contada (el mismo que guarda la liga aprobada). Así, si después se borra la liga más reciente, el tablero cae en un
+ * conteo que ya las incluye y que nombra a la borrada (se marca desactualizado), no en uno viejo sin aviso. Su fecha y
+ * su autor se quedan.
  */
-export function refrescarHermanas(p: Proyecto, hermanas: HermanaDesactualizada[]): Proyecto {
+export function refrescarHermanas(p: Proyecto, hermanas: HermanaDesactualizada[], resultado: ResultadoConteo): Proyecto {
   if (!hermanas.length) return p
   const por = new Map(hermanas.map((h) => [h.liga, h]))
   return {
     ...p,
     ligas: p.ligas.map((l) => {
       const h = por.get(l.id)
-      return h && l.aprobada ? ({ ...l, aprobada: { ...l.aprobada, huellaDatos: h.huellaDatos, llavesFilas: [...h.llavesFilas] } } as Liga) : l
+      return h && l.aprobada
+        ? ({ ...l, aprobada: { ...l.aprobada, huellaDatos: h.huellaDatos, llavesFilas: [...h.llavesFilas], resultado } } as Liga)
+        : l
     }),
   }
 }

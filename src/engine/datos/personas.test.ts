@@ -276,11 +276,31 @@ describe('fuentes quitadas y niveles que ya no existen', () => {
     })
     it('al confirmar, su huella y sus llaves pasan a las de hoy (dejan de verse desactualizadas)', () => {
       const h = hermanasDesactualizadas(completo, { m1: T2 }, completo.ligas[2], 'm')
-      const p = refrescarHermanas(completo, h)
+      const p = refrescarHermanas(completo, h, capaABC)
       const la = p.ligas.find((l) => l.id === 'la')!
       expect(la.aprobada?.llavesFilas).toEqual(['A2'])
       expect(la.aprobada?.fecha).toBe('2026-12-01')
       expect(hermanasDesactualizadas(p, { m1: T2 }, completo.ligas[2], 'm')).toEqual([])
+    })
+    it('aprobar A; cambia A; aprobar C confirmando A; borrar C → la capa queda desactualizada, no vieja sin aviso', () => {
+      const vA = vistaDeGrupo('a')
+      const soloA: Proyecto = {
+        ...completo,
+        subramas: [sub('sa', 'a'), sub('sc', 'c')],
+        ligas: [liga({ id: 'la', subrama: 'sa', aprobada: ap('2026-12-01', ligarPorPropiedades([fA], ESPACIOS), vA) })],
+      }
+      // la tabla de A cambia (A1 se va, llega A2) y se aprueba C contando la capa con la tabla de hoy
+      const fA2: FuenteConteo = { ...fA, vista: { tabla: { columnas: COLS2, filas: [['A2', 'T', 'N1', '', '', '', '', 'a']] }, llaves: ['A2'], faltantes: [] } }
+      const capaAC = ligarPorPropiedades([fA2, fC], ESPACIOS)
+      const lc = liga({ id: 'lc', subrama: 'sc', aprobada: ap('2026-12-03', capaAC, fC.vista) })
+      const h = hermanasDesactualizadas(soloA, { m1: T2 }, lc, 'm')
+      expect(h.map((x) => x.liga)).toEqual(['la'])
+      const conC = refrescarHermanas({ ...soloA, ligas: [...soloA.ligas, lc] }, h, capaAC)
+      expect(personasDelProyecto(conC, { m1: T2 }).map((x) => x.llave)).toEqual(['A2', 'C1'])
+      // se borra C: el tablero cae en el conteo guardado en A, que ya incluye la tabla de hoy y nombra a C
+      const sinC: Proyecto = { ...conC, subramas: conC.subramas.filter((x) => x.id !== 'sc'), ligas: conC.ligas.filter((l) => l.id !== 'lc') }
+      expect(personasDelProyecto(sinC, { m1: T2 }).map((x) => x.llave)).toEqual(['A2'])
+      expect(desajusteConteo(sinC, ESPACIOS)).toMatchObject({ idas: ['sc'], filasSinFuente: 1 })
     })
   })
 })

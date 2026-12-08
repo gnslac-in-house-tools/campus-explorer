@@ -138,7 +138,9 @@ export function AsistenteConteo({ subrama, revisada, vista, error, onTipo }: Bas
     const nombre = autor.autor.trim()
     guardarAutor(nombre)
     const l = ligaConteoAprobada(borrador, fuentes, vista, espacios, huellaModelo, nombre, new Date().toISOString())
-    cambiar((x) => refrescarHermanas(aprobarEnProyecto(x, l), cambiadas), `Aprobar liga «${sub.nombre}» → ${nombreCapa}`)
+    // las hermanas confirmadas guardan el mismo conteo de la capa que esta liga
+    const resultado = l.aprobada!.resultado as ResultadoConteo
+    cambiar((x) => refrescarHermanas(aprobarEnProyecto(x, l), cambiadas, resultado), `Aprobar liga «${sub.nombre}» → ${nombreCapa}`)
     set({ asistente: null, resaltado: null })
   }
   const lista = (ns: string[]) => ns.map((n) => `«${n}»`).join(', ')
