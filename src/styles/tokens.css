@@ -154,6 +154,8 @@
   --space-7: 3rem;
   --space-8: 4rem;
   --gutter: clamp(1rem, 0.5rem + 0.625vw, 1.5rem);
+  /* alto de la barra del visor (Color · Vista · edificios): las pestañas del panel lateral van a la misma altura */
+  --alto-barra-visor: 3.5rem;
   --panel-pad: 1rem;
   --side-panel-w: clamp(18rem, 14rem + 6vw, 22rem); /* each side panel: Layers and properties (left), Summary (right) */
   --side-rail-w: 2.75rem; /* the Summary's vertical rail of tab icons, added to its width */

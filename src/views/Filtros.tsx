@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp, type FiltroKey } from '../state/store.ts'
-import { pasa, useVista, vrTok, dirTok } from '../state/derived.ts'
+import { pasa, useLeyendaFiltro, useVista, vrTok, dirTok } from '../state/derived.ts'
 import { estadoPadre, hijoOn, toggleHijo, togglePadre, PAR } from '../state/seleccion.ts'
 import { ordenEdificios, ordenNivel } from '../engine/params.ts'
 import { catVar, edificioVar, nombreEdificio, ordenCategoria, paletaVicerrectorias } from './colors.ts'
@@ -185,6 +185,7 @@ function BarraFiltros({ alMenu }: { alMenu: (d: 1 | -1) => void }) {
   const set = useApp((s) => s.set)
   const enfocar = useApp((s) => s.enfocar)
   const limpiar = useApp((s) => s.limpiarFiltros)
+  const leyenda = useLeyendaFiltro()
   const qq = q.trim().toLowerCase()
 
   const op = useMemo(() => {
@@ -357,8 +358,9 @@ function BarraFiltros({ alMenu }: { alMenu: (d: 1 | -1) => void }) {
       <div className="mt-4 flex items-center gap-2 border-t border-separator pt-3">
         <span className="num text-caption text-ink-secondary">
           {v.vis.length} de {v.pr.spaces.length} espacios
+          {leyenda && ` · ${leyenda.length} de la leyenda`}
         </span>
-        {activosDe(f, q) > 0 && (
+        {activosDe(f, q) + (leyenda?.length ?? 0) > 0 && (
           <button onClick={limpiar} className="pressable ml-auto flex h-[32px] items-center gap-1.5 rounded-control px-2.5 text-label font-medium text-ink-secondary hover:bg-hover hover:text-ink">
             <Icon name="reset" size={14} /> Limpiar
           </button>
@@ -377,7 +379,8 @@ function activosDe(f: Record<FiltroKey, string[]>, q: string) {
 export function useFiltrosActivos() {
   const f = useApp((s) => s.filtros)
   const q = useApp((s) => s.busqueda)
-  return activosDe(f, q)
+  const leyenda = useLeyendaFiltro()
+  return activosDe(f, q) + (leyenda?.length ?? 0)
 }
 
 /** La ventana emergente: fondo oscuro, clic fuera o Escape la cierran (Escape cierra antes un menú abierto). */

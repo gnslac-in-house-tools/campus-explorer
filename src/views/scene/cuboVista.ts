@@ -15,11 +15,11 @@ export interface Angulos {
 export type Cara = 'arriba' | 'sur' | 'este' | 'norte' | 'oeste'
 
 export const CARAS: { clave: Cara; etiqueta: string; titulo: string }[] = [
-  { clave: 'arriba', etiqueta: 'Planta', titulo: 'Ver desde arriba' },
-  { clave: 'sur', etiqueta: 'S', titulo: 'Ver desde el sur' },
-  { clave: 'este', etiqueta: 'E', titulo: 'Ver desde el este' },
-  { clave: 'norte', etiqueta: 'N', titulo: 'Ver desde el norte' },
-  { clave: 'oeste', etiqueta: 'O', titulo: 'Ver desde el oeste' },
+  { clave: 'arriba', etiqueta: 'Arriba', titulo: 'Ver desde arriba (planta)' },
+  { clave: 'sur', etiqueta: 'Frente', titulo: 'Ver hacia el norte, desde el sur' },
+  { clave: 'este', etiqueta: 'Derecha', titulo: 'Ver hacia el oeste, desde el este' },
+  { clave: 'norte', etiqueta: 'Atrás', titulo: 'Ver hacia el sur, desde el norte' },
+  { clave: 'oeste', etiqueta: 'Izquierda', titulo: 'Ver hacia el este, desde el oeste' },
 ]
 
 const LADOS: Record<Exclude<Cara, 'arriba'>, number> = { sur: 0, este: Math.PI / 2, norte: Math.PI, oeste: -Math.PI / 2 }

@@ -1,11 +1,12 @@
 // El cubito de vistas, arriba a la derecha del 3D: muestra cómo está girado el modelo, se arrastra para girarlo y un clic
-// en una cara mira desde ese lado (Planta = desde arriba). Discreto: casi transparente hasta pasar el puntero. Se dibuja
-// con CSS 3D fuera del lienzo y gira la cámara por `puenteOrbita` (cuboVista.ts), como el de gfit.
+// en una cara mira desde ese lado (Arriba = la planta). Como el de gfit: caras sólidas Arriba / Frente / Derecha / Atrás /
+// Izquierda y, bajo el cubo, un anillo de brújula (N arriba en la planta). Se dibuja con CSS 3D fuera del lienzo y gira
+// la cámara por `puenteOrbita` (cuboVista.ts).
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { CARAS, angulosDeCara, puenteOrbita, transformCubo, type Cara, type Orbita } from './cuboVista.ts'
 
 /** px: la mitad del lado del cubo. */
-const MITAD = 15
+const MITAD = 18
 /** Radianes de giro por px de arrastre. */
 const GIRO = 0.012
 /** px: si se mueve menos, es un clic en una cara. */
@@ -22,7 +23,7 @@ const LUGAR: Record<Cara | 'abajo', string> = {
 }
 
 const CARA =
-  'absolute inset-0 grid place-items-center border border-separator bg-[color-mix(in_srgb,var(--panel)_80%,transparent)] text-[0.5rem] font-medium uppercase tracking-wide text-ink-secondary [backface-visibility:hidden]'
+  'absolute inset-0 grid place-items-center overflow-hidden border border-separator bg-panel text-[0.375rem] font-semibold uppercase leading-none tracking-normal text-ink-secondary [backface-visibility:hidden]'
 
 export function CuboVista() {
   const cubo = useRef<HTMLDivElement>(null)
@@ -78,7 +79,7 @@ export function CuboVista() {
 
   return (
     <div
-      className={`pointer-events-auto absolute right-2 top-2 z-10 grid h-[4.25rem] w-[4.25rem] touch-none select-none place-items-center opacity-45 transition-opacity [perspective:14rem] hover:opacity-100 ${orbita ? 'cursor-grab active:cursor-grabbing' : 'hidden'}`}
+      className={`pointer-events-auto absolute right-3 top-3 z-10 grid h-[4.5rem] w-[4.5rem] touch-none select-none place-items-center [perspective:14rem] ${orbita ? 'cursor-grab active:cursor-grabbing' : 'hidden'}`}
       role="group"
       aria-label="Cubo de vistas"
       title="Arrastra para girar el modelo; clic en una cara para ver desde ese lado"
@@ -93,7 +94,7 @@ export function CuboVista() {
             key={f.clave}
             type="button"
             className={`${CARA} hover:bg-hover hover:text-ink`}
-            style={{ transform: LUGAR[f.clave], fontSize: f.clave === 'arriba' ? '0.4375rem' : undefined }}
+            style={{ transform: LUGAR[f.clave] }}
             aria-label={f.titulo}
             title={f.titulo}
             onClick={() => mirar(f.clave)}
@@ -102,6 +103,17 @@ export function CuboVista() {
           </button>
         ))}
         <div className={CARA} style={{ transform: LUGAR.abajo }} aria-hidden="true" />
+        {/* la brújula: un anillo en el piso bajo el cubo, N hacia arriba de la planta (la cara Atrás) */}
+        <div
+          className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center rounded-[50%] border border-separator text-[0.4375rem] font-medium text-ink-tertiary [transform-style:preserve-3d]"
+          style={{ width: 3.6 * MITAD, height: 3.6 * MITAD, marginLeft: -1.8 * MITAD, marginTop: -1.8 * MITAD, transform: `translateY(${MITAD + 1}px) rotateX(90deg)` }}
+          aria-hidden="true"
+        >
+          <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 text-ink-secondary">N</span>
+          <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">S</span>
+          <span className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2">E</span>
+          <span className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2">O</span>
+        </div>
       </div>
     </div>
   )

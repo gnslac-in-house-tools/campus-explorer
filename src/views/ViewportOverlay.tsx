@@ -2,12 +2,13 @@
 // la izquierda y la leyenda abajo a la derecha. Los filtros están en una ventana emergente (botón «Filtros» de la barra superior, Filtros.tsx).
 import { useMemo, useState } from 'react'
 import { edificioFoco, useApp } from '../state/store.ts'
-import { useVista, useVrFoco } from '../state/derived.ts'
+import { useLeyendaFiltro, useVista, useVrFoco } from '../state/derived.ts'
 import { ordenEdificios } from '../engine/params.ts'
 import { leyendaResaltado, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
 import { fmt } from '../engine/format.ts'
 import { BarButton, Icon, Segmented } from './controls.tsx'
 import { encuadreDe, useEncuadre } from './scene/Viewport3D.tsx'
+import { useEncuadrePlanta } from './plan/encuadrePlanta.ts'
 
 const MULTI = '__varios'
 
@@ -75,7 +76,7 @@ export function BarraVisor() {
   return (
     <div className="relative z-20 shrink-0 border-b border-separator bg-panel-sunken">
       {/* escritorio: una sola barra. Celular: Filtros y edificios arriba; Color y Vista abajo, deslizables de lado */}
-      <div className="flex flex-wrap items-center gap-2 px-2 py-2">
+      <div className="flex min-h-[var(--alto-barra-visor)] flex-wrap items-center gap-2 px-2 py-2">
         <div className="lg:order-last lg:ml-auto">
           <NavEdificios />
         </div>
@@ -109,11 +110,16 @@ export function BarraVisor() {
               { value: 'planta', label: 'Planta 2D' },
             ]}
           />
-          {vista !== 'planta' && (
-            <BarButton label={focos.length ? (focos.length > 1 ? 'Encuadrar los edificios' : 'Encuadrar el edificio') : 'Encuadrar todo'} onClick={() => useEncuadre.getState().pedir(encuadreDe(focos))}>
-              <Icon name="frame" />
-            </BarButton>
-          )}
+          {/* encuadre: en el 3D, los edificios en foco; en la planta, el edificio o el conjunto que muestra */}
+          <BarButton
+            label={vista === 'planta' ? 'Encuadrar la planta' : focos.length ? (focos.length > 1 ? 'Encuadrar los edificios' : 'Encuadrar el edificio') : 'Encuadrar todo'}
+            onClick={() => {
+              if (vista !== '3d') useEncuadrePlanta.getState().pedir()
+              if (vista !== 'planta') useEncuadre.getState().pedir(encuadreDe(focos))
+            }}
+          >
+            <Icon name="frame" />
+          </BarButton>
           <span className="hidden lg:contents">{sep}</span>
           <span aria-hidden className="w-4 shrink-0 lg:hidden" />
         </div>
@@ -133,18 +139,49 @@ function Leyenda() {
     (): Esquema => (resaltado ? { color: () => '', leyenda: leyendaResaltado(resaltado), titulo: 'Vista previa de la liga' } : esquema(colorBy, pr.spaces, pr.people, p, vrFoco)),
     [resaltado, colorBy, pr, p, vrFoco],
   )
+  // clic en un elemento: filtra el modelo (y las cifras) a sus espacios; Ctrl/⌘ + clic suma varios
+  const elegidos = useLeyendaFiltro()
+  const set = useApp((s) => s.set)
+  const elegir = (color: string, sumar: boolean) => {
+    const ya = elegidos ?? []
+    const colores = ya.includes(color) ? ya.filter((c) => c !== color) : sumar ? [...ya, color] : [color]
+    set({ leyendaFiltro: colores.length ? { colorBy, colores } : null })
+  }
   return (
-    <div className="glass max-w-[17rem] px-3 py-2" aria-label="Leyenda">
-      {esq.titulo && <div className="eyebrow mb-1">{esq.titulo}</div>}
-      <ul className="space-y-0.5 text-caption">
-        {esq.leyenda.map((l) => (
-          <li key={l.clave} className="flex items-center gap-2">
-            <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: l.color }} />
-            <span className="truncate">{l.etiqueta}</span>
-          </li>
-        ))}
+    <div className="glass max-w-[17rem] px-2 py-2" aria-label="Leyenda">
+      {esq.titulo && <div className="eyebrow mb-1 px-1">{esq.titulo}</div>}
+      <ul className="text-caption">
+        {esq.leyenda.map((l) => {
+          const on = !!elegidos?.includes(l.color)
+          return (
+            <li key={l.clave}>
+              {resaltado ? (
+                <span className="flex items-center gap-2 px-1 py-[1px]">
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: l.color }} />
+                  <span className="truncate">{l.etiqueta}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={(e) => elegir(l.color, e.ctrlKey || e.metaKey)}
+                  title={on ? 'Quitar este filtro' : 'Ver solo estos espacios (Ctrl/⌘ + clic: sumar)'}
+                  className={`pressable flex w-full items-center gap-2 rounded-[4px] px-1 py-[1px] text-left hover:bg-hover ${elegidos && !on ? 'opacity-45' : ''} ${on ? 'font-semibold' : ''}`}
+                >
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: l.color }} />
+                  <span className="truncate">{l.etiqueta}</span>
+                </button>
+              )}
+            </li>
+          )
+        })}
       </ul>
-      {esq.nota && <p className="mt-1 text-caption text-ink-secondary">{esq.nota}</p>}
+      {elegidos && (
+        <button type="button" onClick={() => set({ leyendaFiltro: null })} className="pressable mt-1 flex items-center gap-1 px-1 text-caption font-medium text-ink-secondary hover:text-ink">
+          <Icon name="reset" size={12} /> Ver todos
+        </button>
+      )}
+      {esq.nota && <p className="mt-1 px-1 text-caption text-ink-secondary">{esq.nota}</p>}
     </div>
   )
 }

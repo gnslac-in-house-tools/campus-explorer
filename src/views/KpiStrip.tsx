@@ -1,8 +1,10 @@
 // Franja de KPIs en dos filas: la del modelo (m², puestos, densidades, colaboración, socialización y datos
 // verificados, con acento amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
 // flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que el botón + / − junto a «Colaboradores» expande.
-// Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Clic en una cifra: su
-// fórmula en la calculadora.
+// Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Al pasar el puntero (o al dar clic, en
+// pantallas táctiles) sobre una cifra se abre un panel con de dónde sale: su fórmula y la cuenta. Se cierra al alejarse.
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { KPIS_PRINCIPALES, KPIS_SECUNDARIOS, type Kpi } from '../engine/metrics.ts'
 import { useVista } from '../state/derived.ts'
 import { useApp } from '../state/store.ts'
@@ -10,32 +12,78 @@ import { Estado, Icon } from './controls.tsx'
 import { anilloFoco, useAlcance, useFoco } from './Foco.tsx'
 import { catVar, edificioVar } from './colors.ts'
 
-function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acento?: boolean; compacta?: boolean }) {
-  const abrir = () => {
-    useApp.getState().set({ calculadora: true })
-    requestAnimationFrame(() => document.getElementById(`kpi-${k.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
-  }
-  const avance = acento && k.value != null ? Math.max(0, Math.min(100, k.value)) : null
-  const tip = `${k.formula}
-${k.sustitucion}
+/** Panel con de dónde sale una cifra (fórmula y cuenta; nombre y valor ya están en la ficha), debajo de ella o encima. */
+function InfoKpi({ k, ancla }: { k: Kpi; ancla: HTMLElement }) {
+  const r = ancla.getBoundingClientRect()
+  const ancho = Math.min(360, window.innerWidth - 16)
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8))
+  const abajo = r.bottom + 220 < window.innerHeight
+  return createPortal(
+    <div
+      role="tooltip"
+      id={`info-${k.id}`}
+      className="panel pointer-events-none fixed z-50 p-3 shadow-sheet"
+      style={{ left, width: ancho, ...(abajo ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) }}
+    >
+      <div className="text-caption">{k.formula}</div>
+      <div className="formula mt-1 break-words rounded-control bg-panel-sunken px-2 py-1 text-ink-secondary">{k.sustitucion}</div>
+    </div>,
+    document.body,
+  )
+}
 
-Clic: ver y ajustar en la calculadora`
+/** Abre el panel de una cifra al pasar el puntero, al enfocarla o al darle clic; se cierra al alejarse. */
+function useInfo() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [abierta, setAbierta] = useState(false)
+  useEffect(() => {
+    if (!abierta) return
+    const cerrar = () => setAbierta(false)
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && cerrar()
+    // en táctil no hay «alejarse»: se cierra al tocar fuera o al desplazar
+    const fuera = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && cerrar()
+    window.addEventListener('keydown', tecla)
+    window.addEventListener('pointerdown', fuera)
+    window.addEventListener('scroll', cerrar, true)
+    window.addEventListener('resize', cerrar)
+    return () => {
+      window.removeEventListener('keydown', tecla)
+      window.removeEventListener('pointerdown', fuera)
+      window.removeEventListener('scroll', cerrar, true)
+      window.removeEventListener('resize', cerrar)
+    }
+  }, [abierta])
+  const props = {
+    ref,
+    tabIndex: 0,
+    onPointerEnter: (e: React.PointerEvent) => e.pointerType === 'mouse' && setAbierta(true),
+    onPointerLeave: (e: React.PointerEvent) => e.pointerType === 'mouse' && setAbierta(false),
+    onClick: () => setAbierta(true),
+    onFocus: () => setAbierta(true),
+    onBlur: () => setAbierta(false),
+  }
+  return { ref, abierta, props }
+}
+
+function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acento?: boolean; compacta?: boolean }) {
+  const avance = acento && k.value != null ? Math.max(0, Math.min(100, k.value)) : null
+  const { ref, abierta, props } = useInfo()
+  const info = abierta && ref.current && <InfoKpi k={k} ancla={ref.current} />
   // compacta: una sola línea (nombre, cifra y unidad), un tercio de la altura de las celdas del modelo
   if (compacta)
     return (
-      <button onClick={abrir} title={`${k.sub}
-
-${tip}`} className="flex min-w-0 items-baseline gap-1.5 bg-panel-sunken px-3 py-1.5 text-left transition hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1">
+      <div {...props} aria-describedby={abierta ? `info-${k.id}` : undefined} className="flex min-w-0 cursor-help items-baseline gap-1.5 bg-panel-sunken px-3 py-1.5 text-left sm:px-4 lg:min-w-[9.5rem] lg:flex-1">
         <span className="eyebrow min-w-0 truncate lg:shrink-0 lg:overflow-visible">{k.label}</span>
         <span className="num ml-auto whitespace-nowrap text-label font-semibold lg:ml-0">{k.display}</span>
         {k.unit && <span className="hidden truncate text-caption text-ink-secondary xl:inline">{k.unit}</span>}
-      </button>
+        {info}
+      </div>
     )
   return (
-    <button
-      onClick={abrir}
-      title={tip}
-      className={`group relative flex min-w-0 flex-col items-start gap-0.5 px-3 py-2.5 text-left transition hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1 ${acento ? 'bg-[color-mix(in_srgb,var(--st-warn)_9%,var(--panel))]' : 'bg-panel'}`}
+    <div
+      {...props}
+      aria-describedby={abierta ? `info-${k.id}` : undefined}
+      className={`group relative flex min-w-0 cursor-help flex-col items-start gap-0.5 px-3 py-2.5 text-left sm:px-4 lg:min-w-[9.5rem] lg:flex-1 ${acento ? 'bg-[color-mix(in_srgb,var(--st-warn)_9%,var(--panel))]' : 'bg-panel'}`}
     >
       {/* acento amarillo: el dato verificado es la confianza de todo lo demás */}
       {acento && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: 'var(--st-warn)' }} />}
@@ -50,7 +98,8 @@ ${tip}`} className="flex min-w-0 items-baseline gap-1.5 bg-panel-sunken px-3 py-
         </span>
       )}
       <span className="line-clamp-2 text-caption text-ink-secondary lg:line-clamp-1">{k.estado ? <Estado estado={k.estado} texto={k.sub} /> : k.sub}</span>
-    </button>
+      {info}
+    </div>
   )
 }
 
@@ -127,10 +176,10 @@ export function KpiStrip() {
       >
         <div className={`col-span-full flex shrink-0 items-center gap-2 bg-panel-sunken px-4 lg:w-[17rem] lg:max-w-[17rem] ${mas ? 'py-1.5 lg:py-0' : 'py-1.5'}`}>
           <Icon name="people" size={mas ? 16 : 14} />
-          <div className={`flex min-w-0 ${mas ? 'flex-col' : 'items-baseline gap-2'}`}>
-            <span className="eyebrow">Colaboradores</span>
-            <span className="truncate text-caption text-ink-secondary">{mas ? 'capa Empleados, por nivel · no es asistencia' : 'no es asistencia'}</span>
-          </div>
+          {/* la aclaración (de dónde salen y que no es asistencia) va al pasar el puntero, no a la vista */}
+          <span className="eyebrow cursor-help" title="Personas de la capa Empleados, por nivel. No es asistencia.">
+            Colaboradores
+          </span>
           <BotonColaboradores />
         </div>
         {KPIS_SECUNDARIOS.map((id) => (

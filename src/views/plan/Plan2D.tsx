@@ -21,6 +21,7 @@ import { useMulti } from '../../state/multiEdificio.ts'
 import { nivelDePersona, nivelOrden } from '../../engine/prepare.ts'
 import { resumenNiveles } from '../../engine/empleados.ts'
 import { BandaNivel, ChipSinUbicar } from '../nivel/BandaNivel.tsx'
+import { useEncuadrePlanta } from './encuadrePlanta.ts'
 
 interface Caja {
   x: number
@@ -287,6 +288,14 @@ export function Plan2D() {
   )
   const zoomBoton = (f: number) => ir(escalar(actual.current, limitar(actual.current, f)))
   const encuadrar = () => ir(destino)
+  // el botón de encuadre de la barra del visor también encuadra la planta
+  const pedidos = useEncuadrePlanta((s) => s.n)
+  const ultimoPedido = useRef(pedidos)
+  useEffect(() => {
+    if (pedidos === ultimoPedido.current) return
+    ultimoPedido.current = pedidos
+    ir(destino)
+  }, [pedidos, ir, destino])
   const arrastre = useRef<{ id: number; x: number; y: number; movido: boolean } | null>(null)
   const recienArrastrado = useRef(false)
   // la rueda va con un listener nativo (no pasivo) para que no desplace la página

@@ -20,7 +20,6 @@ export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'escenarios'
 export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp' | 'personas'
 /** dividida: plantas a la izquierda y 3D a la derecha. */
 export type Vista = 'dividida' | '3d' | 'planta'
-const VISTAS: Vista[] = ['dividida', '3d', 'planta']
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */
 export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrectoria' | 'direccion' | 'grupo' | 'tipologia' | 'reservable' | 'validacion'
 /** Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel. */
@@ -126,6 +125,11 @@ interface State {
   tab: Tab
   vista: Vista
   colorBy: ColorBy
+  /**
+   * Filtro desde la leyenda: los colores elegidos de un «Color por». Deja solo esos espacios en el modelo y en las
+   * cifras, como cualquier otro filtro; solo vale para el «Color por» en que se eligió.
+   */
+  leyendaFiltro: { colorBy: ColorBy; colores: string[] } | null
   separar: number
   ocultar: boolean
   masKpis: boolean
@@ -218,9 +222,10 @@ export const useApp = create<State>((set, get) => {
     seleccion: null,
     planta: v.planta ?? { edificio: null, nivel: null },
     tab: v.tab ?? 'modelo',
-    // por omisión el 3D; la vista «Superior» de antes ahora es la cara «Planta» del cubito del 3D
-    vista: v.vista && VISTAS.includes(v.vista) ? v.vista : '3d',
+    // siempre abre en 3D (no se recupera la vista de la última vez); «Superior» es ahora la cara «Planta» del cubito
+    vista: '3d',
     colorBy: v.colorBy ?? 'categoria',
+    leyendaFiltro: null,
     separar: v.separar ?? 0,
     ocultar: v.ocultar ?? false,
     masKpis: false,
@@ -373,7 +378,7 @@ export const useApp = create<State>((set, get) => {
       set({ filtros: { ...get().filtros, edificio: ed }, planta: { ...get().planta, edificio: null }, seleccion: null })
     },
     limpiarFiltros() {
-      set({ filtros: FILTROS_VACIOS, busqueda: '' })
+      set({ filtros: FILTROS_VACIOS, busqueda: '', leyendaFiltro: null })
     },
     set: (s) => set(s),
   }
@@ -394,7 +399,7 @@ useProyecto.subscribe((s, antes) => {
 })
 
 // la vista sigue igual al recargar (donde el navegador deja guardar; ver guardado.ts)
-const VISTA_GUARDADA = ['tab', 'vista', 'colorBy', 'soloVerificados', 'filtros', 'planta', 'separar', 'ocultar', 'stats'] as const
+const VISTA_GUARDADA = ['tab', 'colorBy', 'soloVerificados', 'filtros', 'planta', 'separar', 'ocultar', 'stats'] as const
 useApp.subscribe((s, antes) => {
   if (VISTA_GUARDADA.some((k) => s[k] !== antes[k])) guardarVista(Object.fromEntries(VISTA_GUARDADA.map((k) => [k, s[k]])))
 })

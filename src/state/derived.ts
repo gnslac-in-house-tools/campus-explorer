@@ -7,7 +7,7 @@ import type { Dataset, Space } from '../engine/types.ts'
 import { espaciosDeConteo } from '../engine/datos/capas.ts'
 import type { EspacioConteo } from '../engine/datos/ligaConteo.ts'
 import { dirTok, vrTok } from '../engine/jerarquia.ts'
-import { registrarEdificios } from '../views/colors.ts'
+import { esquema, registrarEdificios } from '../views/colors.ts'
 import { padreEnFoco } from './seleccion.ts'
 import { useApp, type FiltroKey } from './store.ts'
 
@@ -87,17 +87,22 @@ export function useComputeVista() {
   const soloVer = useApp((s) => s.soloVerificados)
   const params = useApp((s) => s.params)
   const seleccion = useApp((s) => s.seleccion)
+  const leyenda = useLeyendaFiltro()
+  const colorBy = useApp((s) => s.colorBy)
+  const vrFoco = useVrFoco()
   const base = useMemo(() => {
     if (!pr) return null
     const q = busqueda.trim().toLowerCase()
-    const vis = pr.spaces.filter((s) => pasa(s, filtros, q, soloVer))
+    // la leyenda filtra por color: un espacio pasa si su color de «Color por» es uno de los elegidos
+    const color = leyenda ? esquema(colorBy, pr.spaces, pr.people, params, vrFoco).color : null
+    const vis = pr.spaces.filter((s) => pasa(s, filtros, q, soloVer) && (!color || leyenda!.includes(color(s))))
     const visibles = new Set(vis.map((s) => s.i))
     const grupos = filtros.grupo.length ? new Set(filtros.grupo) : undefined
     const ag = agregados(vis, pr.people, params, grupos)
     // personas cuyo nivel ya no está en el modelo: no entran a ninguna cifra, pero se dicen
     const fuera = personasFueraDelModelo(pr.spaces, pr.people, grupos)
     return { pr, vis, visibles, grupos, ag, fuera, kpis: kpis(ag, params, fuera.total) }
-  }, [pr, filtros, busqueda, soloVer, params])
+  }, [pr, filtros, busqueda, soloVer, params, leyenda, colorBy, vrFoco])
   // la franja sigue a la selección: con un espacio elegido, sus cifras; si no, las de los filtros
   return useMemo(() => {
     if (!base) return null
@@ -119,4 +124,11 @@ export function useVista(): Vista {
 }
 
 /** Vicerrectoría en foco en los filtros (todo lo elegido cae en una sola), para colorear por sus direcciones. */
+/** Colores elegidos en la leyenda para el «Color por» actual (null si no hay filtro de leyenda). */
+export function useLeyendaFiltro(): string[] | null {
+  const lf = useApp((s) => s.leyendaFiltro)
+  const colorBy = useApp((s) => s.colorBy)
+  return lf && lf.colorBy === colorBy && lf.colores.length ? lf.colores : null
+}
+
 export const useVrFoco = () => useApp((s) => padreEnFoco(s.filtros, 'vicerrectoria', 'direccion'))

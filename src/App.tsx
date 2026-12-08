@@ -100,7 +100,6 @@ export function App() {
 }
 
 function TopBar() {
-  const tab = useApp((s) => s.tab)
   const soloVer = useApp((s) => s.soloVerificados)
   const calc = useApp((s) => s.calculadora)
   const set = useApp((s) => s.set)
@@ -111,7 +110,6 @@ function TopBar() {
   const carpeta = useProyecto((s) => s.carpeta)
   const tema = useTema((s) => s.tema)
   const alternar = useTema((s) => s.alternar)
-  const hayEmpleados = useHayEmpleados()
   return (
     <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-gutter py-2">
       <div className="flex min-w-0 items-baseline gap-2">
@@ -120,27 +118,7 @@ function TopBar() {
         </h1>
         <span className="hidden text-caption text-ink-secondary xl:inline">Discovery &amp; Analysis · staff y faculty</span>
       </div>
-      <nav className="order-last w-full overflow-x-auto no-scrollbar sm:order-none sm:mx-auto sm:w-auto" aria-label="Pestañas">
-        <Segmented<Tab>
-          label="Pestañas"
-          value={tab}
-          onChange={(t) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : { tab: t })}
-          options={[
-            { value: 'modelo', label: 'Modelo' },
-            { value: 'vicerrectorias', label: 'Vicerrectorías' },
-            {
-              value: 'empleados',
-              label: 'Empleados',
-              disabled: !hayEmpleados,
-              title: hayEmpleados
-                ? 'Capa Empleados: personas por edificio y nivel'
-                : 'Para verla, liga una sub-rama de personas a la capa Empleados: Datos → sub-rama → Ligar… → Varias propiedades (Edificio + Nivel) → Aprobar',
-            },
-            { value: 'escenarios', label: 'Escenarios', disabled: true, title: 'Pendiente: los tres escenarios de regreso se definen con el cliente' },
-          ]}
-        />
-      </nav>
-      <div className="ml-auto flex items-center gap-1 sm:ml-0">
+      <div className="ml-auto flex items-center gap-1">
         <Segmented
           label="Espacios verificados"
           size="sm"
@@ -171,6 +149,53 @@ function TopBar() {
         <span className="ml-2 hidden text-label font-semibold tracking-tight md:inline">Gensler</span>
       </div>
     </header>
+  )
+}
+
+/**
+ * Las cuatro pestañas arriba del panel lateral, a la altura de la barra del visor (Color · Vista · edificios). Cambiar
+ * de pestaña cambia también el «Color por» que le corresponde.
+ */
+function PestanasPanel() {
+  const tab = useApp((s) => s.tab)
+  const set = useApp((s) => s.set)
+  const hayEmpleados = useHayEmpleados()
+  const pestanas: { value: Tab; label: string; disabled?: boolean; title?: string }[] = [
+    { value: 'modelo', label: 'Modelo' },
+    { value: 'vicerrectorias', label: 'Vicerrectorías' },
+    {
+      value: 'empleados',
+      label: 'Empleados',
+      disabled: !hayEmpleados,
+      title: hayEmpleados
+        ? 'Capa Empleados: personas por edificio y nivel'
+        : 'Para verla, liga una sub-rama de personas a la capa Empleados: Datos → sub-rama → Ligar… → Varias propiedades (Edificio + Nivel) → Aprobar',
+    },
+    { value: 'escenarios', label: 'Escenarios', disabled: true, title: 'Pendiente: los tres escenarios de regreso se definen con el cliente' },
+  ]
+  const ir = (t: Tab) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : { tab: t })
+  return (
+    <nav aria-label="Pestañas" className="sticky top-0 z-20 box-content flex h-[var(--alto-barra-visor)] shrink-0 border-b border-separator bg-panel-sunken">
+      <div role="tablist" aria-label="Pestañas" className="flex min-w-0 flex-1">
+        {pestanas.map((p) => {
+          const on = p.value === tab
+          return (
+            <button
+              key={p.value}
+              role="tab"
+              aria-selected={on}
+              disabled={p.disabled}
+              title={p.title}
+              onClick={() => ir(p.value)}
+              className={`pressable relative min-w-0 flex-1 truncate px-1 text-label font-medium transition-colors disabled:opacity-40 ${on ? 'text-ink' : 'text-ink-secondary hover:text-ink disabled:hover:text-ink-secondary'}`}
+            >
+              {p.label}
+              {on && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[2px] rounded-pill bg-ink" />}
+            </button>
+          )
+        })}
+      </div>
+    </nav>
   )
 }
 
@@ -219,6 +244,7 @@ function Cuerpo() {
           className="panel shrink-0 overflow-x-hidden lg:w-[calc((100%-var(--gutter))/4)] lg:overflow-y-auto"
           style={anilloFoco(foco)}
         >
+          <PestanasPanel />
           <EtiquetaFoco variante="barra" />
           {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : tab === 'empleados' ? <EmpleadosPanel /> : <ModeloPanel />}
         </aside>
