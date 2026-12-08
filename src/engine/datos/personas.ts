@@ -93,15 +93,49 @@ function partesDeFuente(p: Proyecto, tablas: Record<string, Tabla>, liga: LigaCo
  */
 export function fuentesDeConteo(p: Proyecto, tablas: Record<string, Tabla>): FuenteConteo[] {
   return ligasDeConteo(p).map((liga) => {
-    const { sub, madre } = partesDeFuente(p, tablas, liga)
     let vista = VISTA_VACIA
     try {
       vista = vistaDe(p, tablas, { subrama: liga.subrama })
     } catch {
       // sin vista: las filas cuentan igual (están en el resultado aprobado), con su grupo y sin roles
     }
-    return { subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga, columnaLlaveFila: madre?.llaveFila ?? undefined }
+    return fuente(p, liga, vista)
   })
+}
+
+/** La fuente de una liga con la vista dada: nombre de su sub-rama y columna llave de fila de su madre. */
+function fuente(p: Proyecto, liga: Liga, vista: Vista): FuenteConteo {
+  const sub = p.subramas.find((s) => s.id === liga.subrama)
+  const rama = sub && p.ramas.find((r) => r.id === sub.rama)
+  const madre = rama && p.madres.find((m) => m.id === rama.madre)
+  return { subrama: liga.subrama, nombre: sub?.nombre ?? liga.subrama, vista, liga, columnaLlaveFila: madre?.llaveFila ?? undefined }
+}
+
+/**
+ * Las fuentes con que se recalcula una capa de conteo al aprobar (o ver en vista previa) una de sus ligas: las demás
+ * ligas aprobadas por propiedades a la misma capa, en el orden del proyecto, con la que se edita en su lugar (al final
+ * si es nueva; si se revisa, reemplaza a su versión aprobada). Las que no pueden armar su vista se omiten: sin filas no
+ * se pueden volver a contar (`omitidas`: los nombres de sus sub-ramas, para avisar).
+ */
+export function fuentesDeCapa(p: Proyecto, tablas: Record<string, Tabla>, liga: Liga, vista: Vista): { fuentes: FuenteConteo[]; omitidas: string[] } {
+  const fuentes: FuenteConteo[] = []
+  const omitidas: string[] = []
+  let puesta = false
+  for (const l of p.ligas) {
+    if (l.id === liga.id) {
+      fuentes.push(fuente(p, liga, vista))
+      puesta = true
+      continue
+    }
+    if (l.capa !== liga.capa || l.tipo !== 'propiedades' || !l.aprobada || !esResultadoConteo(l.aprobada.resultado)) continue
+    try {
+      fuentes.push(fuente(p, l, vistaDe(p, tablas, { subrama: l.subrama })))
+    } catch {
+      omitidas.push(p.subramas.find((s) => s.id === l.subrama)?.nombre ?? l.subrama)
+    }
+  }
+  if (!puesta) fuentes.push(fuente(p, liga, vista))
+  return { fuentes, omitidas }
 }
 
 /**

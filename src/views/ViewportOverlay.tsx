@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { edificioFoco, useApp } from '../state/store.ts'
 import { useVista, useVrFoco } from '../state/derived.ts'
 import { ordenEdificios } from '../engine/params.ts'
-import { LEYENDA_RESALTADO, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
+import { leyendaResaltado, esquema, catVar, edificioVar, nombreEdificio, type Esquema } from './colors.ts'
 import { fmt } from '../engine/format.ts'
 import { BarButton, Icon, Segmented } from './controls.tsx'
 import { encuadreDe, useEncuadre } from './scene/Viewport3D.tsx'
@@ -93,6 +93,7 @@ export function BarraVisor() {
               { value: 'vicerrectoria', label: 'Vicerrectoría' },
               { value: 'direccion', label: 'Dirección' },
               { value: 'ppp', label: 'Persona : puesto' },
+              { value: 'personas', label: 'Personas', title: 'Capa Empleados: personas por espacio y total de cada nivel' },
               { value: 'validacion', label: 'Validación' },
             ]}
           />
@@ -130,7 +131,7 @@ function Leyenda() {
   const resaltado = useApp((s) => s.resaltado)
   const esq = useMemo(
     // la vista previa del asistente de liga reemplaza los colores (y la leyenda) de «Color por»
-    (): Esquema => (resaltado ? { color: () => '', leyenda: LEYENDA_RESALTADO, titulo: 'Vista previa de la liga' } : esquema(colorBy, pr.spaces, pr.people, p, vrFoco)),
+    (): Esquema => (resaltado ? { color: () => '', leyenda: leyendaResaltado(resaltado), titulo: 'Vista previa de la liga' } : esquema(colorBy, pr.spaces, pr.people, p, vrFoco)),
     [resaltado, colorBy, pr, p, vrFoco],
   )
   return (

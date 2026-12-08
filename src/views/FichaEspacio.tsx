@@ -7,7 +7,7 @@ import { useProyecto } from '../state/proyecto.ts'
 import { caracteristicasDe } from '../engine/datos/capas.ts'
 import { fmt, ratio } from '../engine/format.ts'
 import { SIN_GRUPO } from '../engine/metrics.ts'
-import { nivelDePersona } from '../engine/prepare.ts'
+import { resumenNiveles, textoPorPuesto } from '../engine/empleados.ts'
 import type { Space } from '../engine/types.ts'
 import { catVar, nombreEdificio } from './colors.ts'
 import { Icon } from './controls.tsx'
@@ -90,9 +90,11 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
   const set = useApp((x) => x.set)
   const pv = s.validacion === 'Por validar'
   const { pr } = useVista()
-  // las personas del nivel (capa «Empleados»): casi todas se conocen solo por nivel, no por espacio
-  const delNivel = useMemo(() => pr.people.filter((p) => nivelDePersona(p) === s.nivelClave), [pr, s.nivelClave])
-  const flotNivel = delNivel.filter((p) => p.flotante).length
+  // el nivel del espacio (capa «Empleados»): casi todas las personas se conocen solo por nivel, no por espacio
+  const nivel = useMemo(() => {
+    const delNivel = pr.spaces.filter((x) => x.nivelClave === s.nivelClave)
+    return resumenNiveles(delNivel, pr.people).get(s.nivelClave) ?? null
+  }, [pr, s.nivelClave])
   const porGrupo = useMemo(() => {
     const m = new Map<string, number>()
     for (const p of s.gente) m.set(p.grupo || SIN_GRUPO, (m.get(p.grupo || SIN_GRUPO) ?? 0) + 1)
@@ -189,7 +191,8 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
           </>
         )}
 
-        <h3 className="eyebrow mt-3">Personas ubicadas en el espacio</h3>
+        <h3 className="eyebrow mt-3">Personas</h3>
+        <p className="mt-1 text-caption text-ink-secondary">Ubicadas en el espacio, por sub-rama:</p>
         {s.gente.length ? (
           <>
             <div className="mt-1">
@@ -226,10 +229,17 @@ export function ContenidoFicha({ s, arrastre }: { s: Space; arrastre?: (e: React
         ) : (
           <p className="mt-1 text-caption text-ink-secondary">Sin personas ubicadas en este espacio.</p>
         )}
-        <p className="mt-1.5 text-caption text-ink-secondary">
-          En el nivel ({nombreEdificio(s.edificio)} · {s.nivel}): {fmt(delNivel.length)} persona{delNivel.length === 1 ? '' : 's'} de la capa Empleados
-          {delNivel.length > 0 && `, ${fmt(flotNivel)} flotante${flotNivel === 1 ? '' : 's'}`}.
-        </p>
+        {nivel && (
+          <p className="num mt-1.5 text-caption" title={`Todo ${nombreEdificio(s.edificio)} · ${s.nivel}: personas de la capa Empleados entre los puestos de sus espacios`}>
+            <span className="font-medium">Nivel: total {fmt(nivel.total)} · {textoPorPuesto(nivel)} por puesto</span>
+            {nivel.total > 0 && (
+              <span className="text-ink-secondary">
+                {' '}
+                ({fmt(nivel.granular)} en espacio identificado, {fmt(nivel.flotantes)} {nivel.flotantes === 1 ? 'flotante' : 'flotantes'})
+              </span>
+            )}
+          </p>
+        )}
         <p className="mt-3 border-t border-separator pt-2 text-caption text-ink-tertiary">Área programada neta. «Persona : puesto» no mide el uso real: no hay datos de asistencia.</p>
       </div>
     </>

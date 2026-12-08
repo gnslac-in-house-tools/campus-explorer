@@ -69,6 +69,12 @@ export const LEYENDA_RESALTADO: Leyenda[] = [
   { clave: 'sinFila', etiqueta: 'Sin fila', color: COLOR_SIN_FILA },
   { clave: 'fuera', etiqueta: 'Fuera de la liga', color: COLOR_FUERA },
 ]
+/** Vista previa de una liga de conteo: verde los espacios de niveles con filas, gris el resto (sin rojo). */
+export const LEYENDA_RESALTADO_CONTEO: Leyenda[] = [
+  { clave: 'ligado', etiqueta: 'Nivel con filas', color: COLOR_LIGADO },
+  { clave: 'fuera', etiqueta: 'Nivel sin filas', color: COLOR_FUERA },
+]
+export const leyendaResaltado = (r: Resaltado): Leyenda[] => (r.tipo === 'conteo' ? LEYENDA_RESALTADO_CONTEO : LEYENDA_RESALTADO)
 export const colorResaltado = (r: Resaltado, guid: string): string =>
   r.ligados.has(guid) ? COLOR_LIGADO : r.sinFila.has(guid) ? COLOR_SIN_FILA : COLOR_FUERA
 
@@ -139,6 +145,26 @@ export function esquema(colorBy: ColorBy, spaces: Space[], people: Person[], p: 
       leyenda: [
         { clave: 'ok', etiqueta: 'Completo', color: 'var(--cat-pv)' },
         { clave: 'pv', etiqueta: 'Por validar', color: 'var(--st-warn)' },
+      ],
+    }
+  }
+  if (colorBy === 'personas') {
+    // capa «Empleados»: el conteo de personas ubicadas en el espacio (granular); el total del nivel va en la banda de la
+    // planta y sobre cada losa en el 3D
+    const TRAMOS: [number, string, string][] = [
+      [1, 'var(--seq-1)', '1 persona'],
+      [2, 'var(--seq-2)', '2 a 4 personas'],
+      [5, 'var(--seq-3)', '5 a 9 personas'],
+      [10, 'var(--seq-5)', '10 o más personas'],
+    ]
+    const tramo = (n: number) => [...TRAMOS].reverse().find(([desde]) => n >= desde)
+    return {
+      color: (s) => (s.nCuarto > 0 ? tramo(s.nCuarto)![1] : 'var(--fill)'),
+      titulo: 'Personas ubicadas en el espacio',
+      nota: 'El total del nivel (con las que no tienen espacio) va en la banda de la planta y sobre cada nivel en el 3D.',
+      leyenda: [
+        ...TRAMOS.map(([desde, color, etiqueta]) => ({ clave: String(desde), etiqueta, color })),
+        { clave: 'sin', etiqueta: 'Sin dato por espacio', color: 'var(--fill)' },
       ],
     }
   }

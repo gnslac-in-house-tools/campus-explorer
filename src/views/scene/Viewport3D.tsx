@@ -3,7 +3,7 @@
 // y las plantas arquitectónicas (muros, puertas…) como líneas en el piso de cada nivel.
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -16,6 +16,7 @@ import { useMulti } from '../../state/multiEdificio.ts'
 import type { Building, Space } from '../../engine/types.ts'
 import type { Planta } from '../../io/plantas.ts'
 import { fmt } from '../../engine/format.ts'
+import { EtiquetaNivel3D } from '../nivel/EtiquetaNivel3D.tsx'
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1)
 
@@ -66,7 +67,7 @@ export function Viewport3D() {
 const clicFuera: { actual: ((e: MouseEvent) => void) | null } = { actual: null }
 
 function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHover: (h: { s: Space; x: number; y: number } | null) => void }) {
-  const { pr, visibles } = vista
+  const { pr, visibles, grupos } = vista
   const colorBy = useApp((s) => s.colorBy)
   const sep = useApp((s) => s.separar)
   const ocultar = useApp((s) => s.ocultar)
@@ -186,6 +187,10 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
     }
   }, [cajasFoco, focos, camera, gl])
 
+  // capa «Empleados»: el total de cada nivel sobre su losa (solo los niveles con espacios visibles)
+  const conEtiquetas = colorBy === 'personas' && !resaltado
+  const dibujado = useCallback((s: Space) => visibles.has(s.i) && (!focos.length || focos.includes(s.edificio)), [visibles, focos])
+
   const sel = seleccion ? pr.spaces.find((s) => s.guid === seleccion) : null
   const selGeo = useMemo(() => (sel ? contornoEspacio(sel, sep) : null), [sel, sep])
 
@@ -266,6 +271,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
           <lineBasicMaterial color={ink} depthTest={false} />
         </lineSegments>
       )}
+      {conEtiquetas && <EtiquetaNivel3D spaces={pr.spaces} people={pr.people} grupos={grupos} dibujado={dibujado} sep={sep} />}
       <Camara spaces={pr.spaces} buildings={pr.buildings} plantas={plantas ?? []} sep={sep} />
     </>
   )

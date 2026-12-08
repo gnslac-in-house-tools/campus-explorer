@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from './ligaConteo.ts'
-import { personasDeConteo, personasDelProyecto } from './personas.ts'
+import { fuentesDeCapa, personasDeConteo, personasDelProyecto } from './personas.ts'
 import { prepare } from '../prepare.ts'
 import { agregados } from '../metrics.ts'
 import { DEFAULTS } from '../params.ts'
@@ -146,5 +146,44 @@ describe('el orden de las llaves de la liga no cambia el cruce con los espacios'
     const pr = prepare(d, DEFAULTS)
     expect(agregados(pr.spaces, pr.people, DEFAULTS).personas).toHaveLength(2)
     expect(pr.spaces[0].gruposNivel).toEqual(['Administrativos'])
+  })
+})
+
+describe('fuentesDeCapa', () => {
+  const aprobada = { fecha: 'f', autor: '', huellaDatos: '', llavesFilas: [], resultado: ligarPorPropiedades([], ESPACIOS) }
+  const p: Proyecto = {
+    ...proyectoVacio(),
+    madres: [{ id: 'm1', archivo: 'x.xlsx', hoja: 'H', filaEncabezados: 1, llaveFila: 'Clave', huella: '' }],
+    ramas: [{ id: 'r1', madre: 'm1', nombre: 'Rama', columnas: COLS }],
+    subramas: [
+      { id: 's-adm', rama: 'r1', nombre: 'Administrativos', filtros: {}, filasOcultas: [] },
+      { id: 's-prof', rama: 'r1', nombre: 'Profesores', filtros: {}, filasOcultas: [] },
+      { id: 's-rota', rama: 'r-no-existe', nombre: 'Rota', filtros: {}, filasOcultas: [] },
+      { id: 's-nueva', rama: 'r1', nombre: 'Nueva', filtros: {}, filasOcultas: [] },
+    ],
+    ligas: [
+      liga({ id: 'a', subrama: 's-adm', aprobada }),
+      liga({ id: 'b', subrama: 's-prof', aprobada: null }),
+      liga({ id: 'c', subrama: 's-rota', aprobada }),
+      liga({ id: 'd', subrama: 's-prof', capa: 'espacios', aprobada }),
+      liga({ id: 'e', subrama: 's-prof', aprobada }),
+    ],
+  }
+  const tablas = { m1: ADM }
+  const v = vista(PROF)
+
+  it('las aprobadas de la misma capa en el orden del proyecto, y la que se edita en su lugar', () => {
+    const r = fuentesDeCapa(p, tablas, liga({ id: 'b', subrama: 's-prof' }), v)
+    expect(r.fuentes.map((f) => f.liga.id)).toEqual(['a', 'b', 'e'])
+    expect(r.fuentes[1]).toMatchObject({ subrama: 's-prof', nombre: 'Profesores', vista: v, columnaLlaveFila: 'Clave' })
+  })
+  it('una liga nueva va al final; la que se revisa reemplaza a su versión aprobada', () => {
+    expect(fuentesDeCapa(p, tablas, liga({ id: 'z', subrama: 's-nueva' }), v).fuentes.map((f) => f.liga.id)).toEqual(['a', 'e', 'z'])
+    const r = fuentesDeCapa(p, tablas, liga({ id: 'a', subrama: 's-adm', valorFlotante: null }), v)
+    expect(r.fuentes.map((f) => f.liga.id)).toEqual(['a', 'e'])
+    expect(r.fuentes[0].liga.valorFlotante).toBeNull()
+  })
+  it('una fuente cuya vista no se puede armar se omite y se dice cuál', () => {
+    expect(fuentesDeCapa(p, tablas, liga({ id: 'z', subrama: 's-nueva' }), v).omitidas).toEqual(['Rota'])
   })
 })

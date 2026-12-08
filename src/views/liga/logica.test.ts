@@ -3,9 +3,11 @@ import { proyectoVacio, type Liga, type Proyecto } from '../../engine/datos/proy
 import type { Conflicto, EspacioLiga } from '../../engine/datos/ligaId.ts'
 import type { Vista } from '../../engine/datos/recetas.ts'
 import { huella } from '../../engine/datos/tabla.ts'
+import { ligarPorPropiedades, type EspacioConteo, type FuenteConteo, type ResultadoConteo } from '../../engine/datos/ligaConteo.ts'
 import {
-  agruparPorCampo, aprobarEnProyecto, asignarRol, clave, decisionesDe, ligaAprobada, ligaBorrador, proponerRoles,
-  limpiarNormalizacion, repasarDecisiones, sinDecidir, textoCambioExcel,
+  agruparPorCampo, aprobarEnProyecto, asignarRol, clave, coincidencias, columnaPorNombre, decisionesDe, faltantesUnicos, guidsConDatos, ligaAprobada,
+  ligaBorrador, ligaConteoAprobada, ligaConteoBorrador, llavesPropuestas, porEdificioYNivel, proponerLlave, proponerRoles,
+  limpiarNormalizacion, repasarDecisiones, resumenConteo, rolesConteoPropuestos, sinDecidir, textoCambioExcel, tipoPropuesto,
 } from './logica.ts'
 
 const conflictos: Conflicto[] = [
@@ -107,5 +109,120 @@ describe('textoCambioExcel', () => {
     expect(textoCambioExcel({ nuevas: ['a', 'b'], idas: ['c'] })).toBe('El Excel cambió: 2 filas nuevas, 1 que ya no está')
     expect(textoCambioExcel({ nuevas: ['a'], idas: [] })).toBe('El Excel cambió: 1 fila nueva, 0 que ya no están')
     expect(textoCambioExcel({ nuevas: [], idas: [] })).toBe('Cambiaron los valores del Excel o el modelo')
+  })
+})
+
+describe('liga de conteo (por propiedades)', () => {
+  const COLS = ['Clave', 'edificio', 'NIVEL', 'Num', 'Tipo de uso', 'Vicerrectoria']
+  const vista: Vista = {
+    tabla: {
+      columnas: COLS,
+      filas: [
+        ['F1', 'Edificio T', '1', 'T-101', 'Asignado', 'VR 1'],
+        ['F2', 'Edificio T', '1', '', 'Flotante', 'VR 1'],
+        ['F3', 'T', '', '', 'Asignado', ''],
+        ['F4', 'Q', '1', '', 'Asignado', ''],
+        ['F5', 'T', '2', '', 'Asignado', ''],
+      ],
+    },
+    llaves: ['F1', 'F2', 'F3', 'F4', 'F5'],
+    faltantes: [],
+  }
+  const espacios: EspacioConteo[] = [
+    { guid: 'g1', id: 'T-101', props: { Edificio: 'T', Nivel: 'N1', ID: 'T-101' } },
+    { guid: 'g2', id: 'T-102', props: { Edificio: 'T', Nivel: 'N1', ID: 'T-102' } },
+    { guid: 'g3', id: 'T-301', props: { Edificio: 'T', Nivel: 'N3', ID: 'T-301' } },
+    { guid: 'g4', id: 'Q-201', props: { Edificio: 'Q', Nivel: 'N2', ID: 'Q-201' } },
+  ]
+
+  it('columnaPorNombre: la columna cuyo nombre coincide sin acentos ni mayúsculas', () => {
+    expect(columnaPorNombre(COLS, 'Edificio')).toBe('edificio')
+    expect(columnaPorNombre(COLS, 'Vicerrectoría')).toBe('Vicerrectoria')
+    expect(columnaPorNombre(COLS, 'Otra')).toBeUndefined()
+  })
+  it('coincidencias: valores distintos no vacíos de la columna que, normalizados, están en el modelo', () => {
+    expect(coincidencias(vista, 'NIVEL', { '1': 'N1' }, new Set(['N1', 'N2']))).toEqual({ coinciden: 1, total: 2 })
+    expect(coincidencias(vista, 'NIVEL', { '1': 'N1', '2': 'N2' }, new Set(['N1', 'N2']))).toEqual({ coinciden: 2, total: 2 })
+  })
+  it('tipo propuesto: por ID si hay columna «ID»; por propiedades si hay Edificio y Nivel sin ID', () => {
+    expect(tipoPropuesto(COLS)).toBe('propiedades')
+    expect(tipoPropuesto(['ID', 'Edificio', 'Nivel'])).toBe('id')
+    expect(tipoPropuesto(['Otra'])).toBe('id')
+  })
+  it('roles de conteo propuestos: tipo de uso, vicerrectoría y dirección', () => {
+    expect(rolesConteoPropuestos(COLS)).toEqual({ tipoUso: 'Tipo de uso', vicerrectoria: 'Vicerrectoria' })
+  })
+  it('llaves por defecto: Edificio y Nivel con la columna del mismo nombre y la normalización propuesta', () => {
+    expect(llavesPropuestas(vista, espacios)).toEqual([
+      { columna: 'edificio', propiedad: 'Edificio', normalizacion: { 'Edificio T': 'T' } },
+      { columna: 'NIVEL', propiedad: 'Nivel', normalizacion: { '1': 'N1', '2': 'N2' } },
+    ])
+    expect(llavesPropuestas({ ...vista, tabla: { columnas: ['X'], filas: [] } }, espacios)).toEqual([
+      { columna: '', propiedad: 'Edificio', normalizacion: {} },
+      { columna: '', propiedad: 'Nivel', normalizacion: {} },
+    ])
+    expect(proponerLlave(vista, 'Num', espacios, 'ID')).toEqual({ columna: 'Num', propiedad: 'ID', normalizacion: {} })
+  })
+  it('ligaConteoBorrador: tipo propiedades, llaves completas y limpias, flotante solo con rol tipo de uso', () => {
+    const l = ligaConteoBorrador({ id: 'l9' }, {
+      subrama: 's', capa: 'empleados',
+      llaves: [{ columna: 'edificio', propiedad: 'Edificio', normalizacion: { 'Edificio T': 'T', x: ' ' } }, { columna: '', propiedad: 'Nivel', normalizacion: {} }],
+      granular: { columna: 'Num', propiedad: 'ID', normalizacion: {} },
+      roles: { tipoUso: 'Tipo de uso', direccion: '' },
+      valorFlotante: 'Flotante',
+      multiEspacio: { F1: ['g1', 'g2'], F2: [] },
+    })
+    expect(l).toMatchObject({
+      id: 'l9', tipo: 'propiedades', capa: 'empleados', decisiones: [], aprobada: null,
+      llaves: [{ columna: 'edificio', propiedad: 'Edificio', normalizacion: { 'Edificio T': 'T' } }],
+      llaveGranular: { columna: 'Num', propiedad: 'ID', normalizacion: {} },
+      roles: { tipoUso: 'Tipo de uso' }, valorFlotante: 'Flotante', multiEspacio: { F1: ['g1', 'g2'] },
+    })
+    const sinRol = ligaConteoBorrador(null, { subrama: 's', capa: 'empleados', llaves: [], granular: { columna: '', propiedad: 'ID', normalizacion: {} }, roles: {}, valorFlotante: 'Flotante', multiEspacio: {} })
+    expect(sinRol).toMatchObject({ valorFlotante: null, llaveGranular: null })
+    expect(sinRol.id).toMatch(/^liga-/)
+  })
+  it('porEdificioYNivel: las personas del tablero solo se ligan si las llaves incluyen Edificio y Nivel', () => {
+    expect(porEdificioYNivel(llavesPropuestas(vista, espacios))).toBe(true)
+    expect(porEdificioYNivel([{ columna: 'a', propiedad: 'Edificio', normalizacion: {} }, { columna: 'b', propiedad: 'Zona', normalizacion: {} }])).toBe(false)
+  })
+
+  const borrador = ligaConteoBorrador({ id: 'l1' }, {
+    subrama: 's1', capa: 'empleados', llaves: llavesPropuestas(vista, espacios),
+    granular: { columna: 'Num', propiedad: 'ID', normalizacion: {} },
+    roles: { tipoUso: 'Tipo de uso' }, valorFlotante: 'Flotante', multiEspacio: {},
+  })
+  const fuente: FuenteConteo = { subrama: 's1', nombre: 'Uno', vista, liga: borrador }
+  const r = ligarPorPropiedades([fuente], espacios)
+
+  it('resumenConteo: ligadas + cada motivo = total de filas; flotantes y con granular', () => {
+    // F1, F2 → T|N1 (F2 flotante, F1 granular); F3 sin nivel; F4 → Q|N1 no existe; F5 → N2 existe pero no en T
+    expect(resumenConteo(r)).toEqual({ filas: 5, ligadas: 2, flotantes: 1, conGranular: 1, sinValor: 1, sinNormalizar: 0, nivelSinGeometria: 2 })
+  })
+  it('resumenConteo cuenta una vez una fila que falla en dos fuentes (con el primer motivo)', () => {
+    const dos = ligarPorPropiedades([fuente, { ...fuente, subrama: 's2', nombre: 'Dos', liga: { ...borrador, subrama: 's2' } }], espacios)
+    expect(resumenConteo(dos)).toMatchObject({ filas: 5, ligadas: 2, sinValor: 1, nivelSinGeometria: 2 })
+  })
+  it('faltantesUnicos: una entrada por fila sin nivel en ninguna fuente, con su primera falla', () => {
+    const dos = ligarPorPropiedades([fuente, { ...fuente, subrama: 's2', nombre: 'Dos', liga: { ...borrador, subrama: 's2' } }], espacios)
+    expect(faltantesUnicos(dos)).toEqual([
+      { llave: 'F3', subrama: 's1', motivo: 'sinValor' },
+      { llave: 'F4', subrama: 's1', motivo: 'nivelSinGeometria' },
+      { llave: 'F5', subrama: 's1', motivo: 'nivelSinGeometria' },
+    ])
+  })
+  it('guidsConDatos: los espacios de los niveles con filas (aunque la clave use otros nombres de propiedad)', () => {
+    expect([...guidsConDatos(r, espacios)].sort()).toEqual(['g1', 'g2'])
+    const otro: ResultadoConteo = { ...r, niveles: { 'Q|N2': { ...r.niveles['T|N1'], clave: 'Q|N2', valores: { Edificio: 'Q', Nivel: 'N2' } } } }
+    expect([...guidsConDatos(otro, espacios)]).toEqual(['g4'])
+  })
+  it('ligaConteoAprobada: el resultado es el de TODAS las fuentes; huella y llaves de fila de esta vista', () => {
+    const otraVista: Vista = { tabla: { columnas: COLS, filas: [['G1', 'T', 'N3', '', 'Asignado', '']] }, llaves: ['G1'], faltantes: [] }
+    const otra: FuenteConteo = { subrama: 's0', nombre: 'Cero', vista: otraVista, liga: { ...borrador, id: 'l0', subrama: 's0' } }
+    const l = ligaConteoAprobada(borrador, [otra, fuente], vista, espacios, 'hm', 'Ana', '2026-01-01T00:00:00.000Z')
+    expect(l.aprobada).toMatchObject({ autor: 'Ana', huellaDatos: huella(vista.tabla) + 'hm', llavesFilas: ['F1', 'F2', 'F3', 'F4', 'F5'] })
+    const res = l.aprobada!.resultado as ResultadoConteo
+    expect(Object.keys(res.niveles).sort()).toEqual(['T|N1', 'T|N3'])
+    expect(res.filas.G1.subramas).toEqual(['s0'])
   })
 })

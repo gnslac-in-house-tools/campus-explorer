@@ -1,8 +1,9 @@
 // Capas de características (la «Espacios»): el resultado aprobado de una liga por ID se escribe sobre el User Text
 // de los espacios, guardando lo que traía el .3dm. También el estado de una liga (sin, pendiente, aprobada,
 // desactualizada). Motor puro: sin React ni store.
-import type { RawSpace } from '../types.ts'
+import type { RawSpace, Space } from '../types.ts'
 import type { EspacioLiga, ResultadoId } from './ligaId.ts'
+import type { EspacioConteo } from './ligaConteo.ts'
 import type { Capa, Liga } from './proyecto.ts'
 import type { Vista } from './recetas.ts'
 import { huella } from './tabla.ts'
@@ -85,6 +86,39 @@ export function espaciosDeLiga(spaces: RawSpace[]): EspacioLiga[] {
     for (const [k, v] of Object.entries(s.attrs)) if (k !== 'ID' && !esInterna(k)) anterior[k] = v
     return { guid: s.guid, id: s.attrs['ID'] ?? '', anterior }
   })
+}
+
+/**
+ * Los espacios como los ve la liga de conteo: `props` = su User Text (con la capa «Espacios» aplicada, sin llaves
+ * internas) y encima `Edificio`, `Nivel` e `ID` efectivos (los de `prepare`, los mismos de `Space.nivelClave`: así las
+ * personas se cruzan con los espacios por los mismos valores con que se ligaron).
+ */
+export function espaciosDeConteo(spaces: Pick<Space, 'guid' | 'id' | 'edificio' | 'nivel'>[], raws: RawSpace[]): EspacioConteo[] {
+  const attrs = new Map(raws.map((r) => [r.guid, r.attrs]))
+  return spaces.map((s) => {
+    const props: Record<string, string> = {}
+    for (const [k, v] of Object.entries(attrs.get(s.guid) ?? {})) if (!esInterna(k)) props[k] = v
+    return { guid: s.guid, id: s.id, props: { ...props, Edificio: s.edificio, Nivel: s.nivel, ID: s.id } }
+  })
+}
+
+const PRIMERAS = ['Edificio', 'Nivel', 'ID']
+
+/** Las propiedades del modelo que puede usar una llave: Edificio, Nivel e ID primero; luego las demás (alfabético). */
+export function propiedadesModelo(espacios: EspacioConteo[]): string[] {
+  const otras = new Set<string>()
+  for (const e of espacios) for (const k of Object.keys(e.props)) if (!PRIMERAS.includes(k)) otras.add(k)
+  return [...PRIMERAS, ...[...otras].sort((a, b) => a.localeCompare(b, 'es'))]
+}
+
+/** Los valores distintos (no vacíos) de una propiedad en el modelo, ordenados. */
+export function valoresDePropiedad(espacios: EspacioConteo[], propiedad: string): string[] {
+  const vs = new Set<string>()
+  for (const e of espacios) {
+    const v = (e.props[propiedad] ?? '').trim()
+    if (v) vs.add(v)
+  }
+  return [...vs].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
 }
 
 export interface Caracteristica {

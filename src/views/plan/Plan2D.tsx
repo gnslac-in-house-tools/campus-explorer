@@ -17,6 +17,8 @@ import { CAPAS_PLANTA, type CapaPlanta } from '../../io/plantas.ts'
 import { CAPAS_CONTEXTO, type CapaContexto } from '../../io/contexto.ts'
 import { useMulti } from '../../state/multiEdificio.ts'
 import { nivelDePersona, nivelOrden } from '../../engine/prepare.ts'
+import { resumenNiveles } from '../../engine/empleados.ts'
+import { BandaNivel, ChipSinUbicar } from '../nivel/BandaNivel.tsx'
 
 interface Caja {
   x: number
@@ -297,6 +299,13 @@ export function Plan2D() {
   const fuente = caja.w / 75
   const nivelEtiqueta = niveles.find(([n]) => n === nivel)?.[1].et
 
+  // capa «Empleados» (color por «Personas»): banda con el total del nivel de cada edificio aislado, conteo pintado en los
+  // espacios con personas ubicadas y chip con las del nivel que no tienen espacio
+  const conPersonas = colorBy === 'personas' && !resaltado
+  const resumenPersonas = useMemo(() => (conPersonas ? resumenNiveles(pr.spaces, pr.people, grupos) : null), [conPersonas, pr, grupos])
+  const bandas = resumenPersonas && nivel ? focos.flatMap((e) => resumenPersonas.get(`${e}|${nivel}`) ?? []) : []
+  const sinUbicar = bandas.reduce((t, r) => t + r.total - r.granular, 0)
+
   return (
     <div
       className="flex h-full flex-col bg-panel-sunken outline-none"
@@ -331,8 +340,12 @@ export function Plan2D() {
         ) : (
           <p className="text-caption text-ink-secondary">
             Planta de conjunto · {edificios.length} edificios · toca uno para verlo solo; Shift + clic para juntar varios
+            {conPersonas && ' · elige un edificio para ver el total de personas de cada nivel'}
           </p>
         )}
+        {bandas.map((r) => (
+          <BandaNivel key={r.clave} r={r} />
+        ))}
       </div>
 
       <div className="relative min-h-0 flex-1" onPointerLeave={() => setHover(null)}>
@@ -447,9 +460,11 @@ export function Plan2D() {
                   <path key="sel" d={edgePath(s.edges)} fill="none" stroke="var(--ink)" strokeWidth={u * 3} pointerEvents="none" />
                 ))}
               {delNivel
-                .filter((s) => s.area > 18)
+                .filter((s) => s.area > 18 || (conPersonas && s.nCuarto > 0))
                 .map((s) => {
                   const [cx, cy] = trisCentroid(s.tris)
+                  // con «Personas», el conteo de personas ubicadas en el espacio en vez de su ID
+                  const cuenta = conPersonas && s.nCuarto > 0
                   return (
                     <text
                       key={`t${s.guid}`}
@@ -460,9 +475,9 @@ export function Plan2D() {
                       dominantBaseline="middle"
                       fill="var(--ink)"
                       pointerEvents="none"
-                      style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: fuente / 6, fontWeight: 500 }}
+                      style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: fuente / 6, fontWeight: cuenta ? 700 : 500 }}
                     >
-                      {s.id}
+                      {cuenta ? fmt(s.nCuarto) : s.id}
                     </text>
                   )
                 })}
@@ -501,6 +516,7 @@ export function Plan2D() {
             )}
           </div>
         )}
+        {enfocado && conPersonas && <ChipSinUbicar n={sinUbicar} />}
         {enfocado && !delNivel.length && <p className="absolute inset-0 grid place-items-center text-body text-ink-secondary">Sin espacios en este nivel.</p>}
       </div>
     </div>

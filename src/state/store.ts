@@ -15,8 +15,9 @@ import type { Tabla } from '../engine/datos/tabla.ts'
 import { useProyecto } from './proyecto.ts'
 import { guardarVista, vistaGuardada } from './guardado.ts'
 
-export type Tab = 'modelo' | 'vicerrectorias' | 'escenarios'
-export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp'
+export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'escenarios'
+/** personas: las de la capa «Empleados» ubicadas en cada espacio, con el total del nivel en la planta y el 3D. */
+export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp' | 'personas'
 /** dividida: plantas a la izquierda y 3D a la derecha. */
 export type Vista = 'dividida' | '3d' | 'superior' | 'planta'
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */
@@ -33,8 +34,11 @@ const FILTROS_VACIOS: Record<FiltroKey, string[]> = { edificio: [], nivel: [], c
 /** El edificio en foco: hay exactamente un edificio en el filtro. Sin foco se ve el conjunto. */
 export const edificioFoco = (f: Record<FiltroKey, string[]>): string | null => (f.edificio.length === 1 ? f.edificio[0] : null)
 
-/** Resaltado de la vista previa del asistente de liga (guids): verde ligados, rojo sin fila, gris el resto. */
-export interface Resaltado { ligados: Set<string>; sinFila: Set<string> }
+/**
+ * Resaltado de la vista previa del asistente de liga (guids): verde ligados, rojo sin fila, gris el resto. En una liga
+ * de conteo (`tipo: 'conteo'`) los ligados son los espacios de niveles con filas y no hay rojo.
+ */
+export interface Resaltado { ligados: Set<string>; sinFila: Set<string>; tipo?: 'id' | 'conteo' }
 
 /** El asistente de liga abierto: para qué sub-rama y, si se revisa, qué liga. */
 export interface AsistenteAbierto { subrama: string; liga: string | null }

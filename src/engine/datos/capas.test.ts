@@ -5,7 +5,8 @@ import type { ResultadoId } from './ligaId.ts'
 import type { Vista } from './recetas.ts'
 import { huella } from './tabla.ts'
 import {
-  ANTERIOR, anteriorDe, aplicarCapaEspacios, aplicarLigas, caracteristicasDe, espaciosDeLiga, estadoLiga, huellaDatos,
+  ANTERIOR, anteriorDe, aplicarCapaEspacios, aplicarLigas, caracteristicasDe, espaciosDeConteo, espaciosDeLiga, estadoLiga,
+  huellaDatos, propiedadesModelo, valoresDePropiedad,
 } from './capas.ts'
 
 const espacio = (guid: string, attrs: Record<string, string>): RawSpace => ({
@@ -135,5 +136,29 @@ describe('estadoLiga', () => {
   it('sin huella del modelo (todavía no se lee) no se sabe si cambió: se queda como aprobada', () => {
     expect(estadoLiga(aprobada(huella(vista.tabla) + 'm'), vista, null)).toBe('aprobada')
     expect(estadoLiga(aprobada('otra'), vista, null)).toBe('aprobada')
+  })
+})
+
+describe('espacios de la liga de conteo', () => {
+  const raws = [
+    espacio('g1', { ID: '1', Edificio: 'Torre', Nivel: 'n1', Nombre: 'Aula', [ANTERIOR]: '{}' }),
+    espacio('g2', { ID: '2', Nombre: 'Sala', Zona: 'Norte' }),
+  ]
+  // Edificio y Nivel efectivos (los de prepare), no los del User Text
+  const efectivos = [
+    { guid: 'g1', id: '1', edificio: 'T', nivel: 'N1' },
+    { guid: 'g2', id: '2', edificio: 'T', nivel: 'N2' },
+  ]
+  const es = espaciosDeConteo(efectivos, raws)
+  it('props = User Text (sin llaves internas) con Edificio, Nivel e ID efectivos encima', () => {
+    expect(es[0]).toEqual({ guid: 'g1', id: '1', props: { ID: '1', Edificio: 'T', Nivel: 'N1', Nombre: 'Aula' } })
+    expect(es[1].props).toEqual({ ID: '2', Edificio: 'T', Nivel: 'N2', Nombre: 'Sala', Zona: 'Norte' })
+  })
+  it('propiedades: Edificio, Nivel e ID primero; luego las demás en orden alfabético', () => {
+    expect(propiedadesModelo(es)).toEqual(['Edificio', 'Nivel', 'ID', 'Nombre', 'Zona'])
+  })
+  it('valores distintos de una propiedad (sin vacíos, ordenados)', () => {
+    expect(valoresDePropiedad(es, 'Nivel')).toEqual(['N1', 'N2'])
+    expect(valoresDePropiedad(es, 'Zona')).toEqual(['Norte'])
   })
 })

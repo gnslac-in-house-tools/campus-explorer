@@ -13,6 +13,7 @@ import { EtiquetaFoco, anilloFoco, useFoco } from './views/Foco.tsx'
 import { ModeloPanel } from './views/panels/ModeloPanel.tsx'
 import { FichaFlotante } from './views/FichaEspacio.tsx'
 import { VicerrectoriasPanel } from './views/panels/VicerrectoriasPanel.tsx'
+import { EmpleadosPanel, useHayEmpleados } from './views/panels/EmpleadosPanel.tsx'
 import { Calculadora } from './views/panels/Calculadora.tsx'
 import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
@@ -108,6 +109,7 @@ function TopBar() {
   const carpeta = useProyecto((s) => s.carpeta)
   const tema = useTema((s) => s.tema)
   const alternar = useTema((s) => s.alternar)
+  const hayEmpleados = useHayEmpleados()
   return (
     <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-gutter py-2">
       <div className="flex min-w-0 items-baseline gap-2">
@@ -120,10 +122,18 @@ function TopBar() {
         <Segmented<Tab>
           label="Pestañas"
           value={tab}
-          onChange={(t) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : { tab: t })}
+          onChange={(t) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : { tab: t })}
           options={[
             { value: 'modelo', label: 'Modelo' },
             { value: 'vicerrectorias', label: 'Vicerrectorías' },
+            {
+              value: 'empleados',
+              label: 'Empleados',
+              disabled: !hayEmpleados,
+              title: hayEmpleados
+                ? 'Capa Empleados: personas por edificio y nivel'
+                : 'Para verla, liga una sub-rama de personas a la capa Empleados: Datos → sub-rama → Ligar… → Varias propiedades (Edificio + Nivel) → Aprobar',
+            },
             { value: 'escenarios', label: 'Escenarios', disabled: true, title: 'Pendiente: los tres escenarios de regreso se definen con el cliente' },
           ]}
         />
@@ -199,12 +209,12 @@ function Cuerpo() {
         </main>
         <aside
           id="panel-lateral"
-          aria-label={tab === 'modelo' ? 'Tablero del modelo' : 'Vicerrectorías'}
-          className={`panel shrink-0 overflow-x-hidden lg:overflow-y-auto ${tab === 'vicerrectorias' ? 'lg:w-[min(44rem,48%)]' : 'lg:w-side-panel'}`}
+          aria-label={tab === 'vicerrectorias' ? 'Vicerrectorías' : tab === 'empleados' ? 'Empleados' : 'Tablero del modelo'}
+          className={`panel shrink-0 overflow-x-hidden lg:overflow-y-auto ${tab === 'vicerrectorias' || tab === 'empleados' ? 'lg:w-[min(44rem,48%)]' : 'lg:w-side-panel'}`}
           style={anilloFoco(foco)}
         >
           <EtiquetaFoco variante="barra" />
-          {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : <ModeloPanel />}
+          {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : tab === 'empleados' ? <EmpleadosPanel /> : <ModeloPanel />}
         </aside>
         <Calculadora />
       </div>

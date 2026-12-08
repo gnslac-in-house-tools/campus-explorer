@@ -314,10 +314,10 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                             acciones={
                               <>
                                 <button
-                                  onClick={() => set({ asistente: { subrama: s.id, liga: ligasDe(s.id).find((l) => l.tipo === 'id')?.id ?? null } })}
+                                  onClick={() => set({ asistente: { subrama: s.id, liga: ligasDe(s.id)[0]?.id ?? null } })}
                                   disabled={!hayModelo}
                                   className={ACCION}
-                                  title={hayModelo ? 'Ligar las filas de esta sub-rama a los espacios del modelo por ID' : 'Primero se tiene que leer el modelo'}
+                                  title={hayModelo ? 'Ligar las filas de esta sub-rama a los espacios del modelo (por ID o por varias propiedades)' : 'Primero se tiene que leer el modelo'}
                                 >
                                   Ligar…
                                 </button>
@@ -342,11 +342,9 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                                 titulo={`${l.tipo === 'id' ? 'Liga por ID' : 'Liga por propiedades'} → ${capa}`}
                                 detalle={<span className={e === 'desactualizada' ? 'text-status-over' : 'text-ink-secondary'}>{TEXTO_LIGA[e]}</span>}
                                 acciones={
-                                  l.tipo === 'id' ? (
-                                    <button onClick={() => set({ asistente: { subrama: s.id, liga: l.id } })} disabled={!hayModelo} className={ACCION}>
-                                      Revisar
-                                    </button>
-                                  ) : undefined
+                                  <button onClick={() => set({ asistente: { subrama: s.id, liga: l.id } })} disabled={!hayModelo} className={ACCION}>
+                                    Revisar
+                                  </button>
                                 }
                               />
                             )
