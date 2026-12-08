@@ -17,6 +17,8 @@ import type { Building, Space } from '../../engine/types.ts'
 import type { Planta } from '../../io/plantas.ts'
 import { fmt } from '../../engine/format.ts'
 import { EtiquetaNivel3D } from '../nivel/EtiquetaNivel3D.tsx'
+import { HORIZONTE, orbitaDe, puenteOrbita } from './cuboVista.ts'
+import { CuboVista } from './CuboVista.tsx'
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1)
 
@@ -42,6 +44,7 @@ export function Viewport3D() {
         <directionalLight position={[-200, -300, 500]} intensity={1.1} />
         <Escena vista={v} onHover={setHover} />
       </Canvas>
+      <CuboVista />
       {hover && (
         <div
           role="tooltip"
@@ -277,7 +280,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
   )
 }
 
-/** Encuadre y modos de cámara (3D / Superior), y vuelo al espacio o edificio seleccionado. */
+/** Encuadre de la cámara y vuelo al espacio o edificio seleccionado; los ángulos van y vienen del cubito de vistas. */
 function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; buildings: Building[]; plantas: Planta[]; sep: number }) {
   const { camera, size } = useThree()
   const ctl = useRef<OrbitControlsImpl>(null)
@@ -324,7 +327,7 @@ function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; building
     const centro = caja.getCenter(new THREE.Vector3())
     // distancia exacta para que las 8 esquinas de la caja quepan en el visor desde esta dirección, con su proporción
     // (en pantalla dividida el 3D es más alto que ancho)
-    const dir = vista === 'superior' ? new THREE.Vector3(0, -0.0001, 1) : new THREE.Vector3(-0.55, -0.75, 0.62).normalize()
+    const dir = new THREE.Vector3(-0.55, -0.75, 0.62).normalize()
     const persp = camera as THREE.PerspectiveCamera
     const tv = Math.tan(((persp.fov ?? 32) * Math.PI) / 360)
     const th = tv * aspecto
@@ -371,15 +374,28 @@ function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; building
     return () => cancelAnimationFrame(raf)
   }, [encuadre, objetivo, vista, camera])
 
+  // el cubito de vistas: oye los ángulos de la cámara y gira con estos controles
+  useEffect(() => {
+    const c = ctl.current
+    if (!c) return
+    const decir = () => puenteOrbita.publicar({ azimut: c.getAzimuthalAngle(), polar: c.getPolarAngle() })
+    c.addEventListener('change', decir)
+    decir()
+    puenteOrbita.registrar(orbitaDe(c))
+    return () => {
+      c.removeEventListener('change', decir)
+      puenteOrbita.registrar(null)
+    }
+  }, [])
+
   return (
     <OrbitControls
       ref={ctl}
       makeDefault
       enableDamping
       dampingFactor={0.12}
-      maxPolarAngle={vista === 'superior' ? 0.0001 : Math.PI * 0.49}
+      maxPolarAngle={HORIZONTE}
       minPolarAngle={0}
-      enableRotate={vista !== 'superior'}
       screenSpacePanning
     />
   )

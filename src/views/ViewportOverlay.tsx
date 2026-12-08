@@ -106,7 +106,6 @@ export function BarraVisor() {
             options={[
               { value: 'dividida', label: 'Dividida', title: 'Plantas a la izquierda, 3D a la derecha' },
               { value: '3d', label: '3D' },
-              { value: 'superior', label: 'Superior' },
               { value: 'planta', label: 'Planta 2D' },
             ]}
           />

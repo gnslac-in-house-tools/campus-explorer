@@ -19,7 +19,8 @@ export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'escenarios'
 /** personas: las de la capa «Empleados» ubicadas en cada espacio, con el total del nivel en la planta y el 3D. */
 export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp' | 'personas'
 /** dividida: plantas a la izquierda y 3D a la derecha. */
-export type Vista = 'dividida' | '3d' | 'superior' | 'planta'
+export type Vista = 'dividida' | '3d' | 'planta'
+const VISTAS: Vista[] = ['dividida', '3d', 'planta']
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */
 export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrectoria' | 'direccion' | 'grupo' | 'tipologia' | 'reservable' | 'validacion'
 /** Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel. */
@@ -217,7 +218,8 @@ export const useApp = create<State>((set, get) => {
     seleccion: null,
     planta: v.planta ?? { edificio: null, nivel: null },
     tab: v.tab ?? 'modelo',
-    vista: v.vista ?? 'dividida',
+    // por omisión el 3D; la vista «Superior» de antes ahora es la cara «Planta» del cubito del 3D
+    vista: v.vista && VISTAS.includes(v.vista) ? v.vista : '3d',
     colorBy: v.colorBy ?? 'categoria',
     separar: v.separar ?? 0,
     ocultar: v.ocultar ?? false,

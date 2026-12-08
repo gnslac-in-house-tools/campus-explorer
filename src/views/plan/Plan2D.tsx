@@ -3,12 +3,14 @@
 // enfoca (filtra un solo edificio); Shift + clic junta varios. Con foco, solo esos edificios, nivel por nivel, encuadrando
 // su huella completa; un clic fuera de ella vuelve al conjunto. El cambio entre ambos es un zoom.
 // Donde hay planta arquitectónica (DWG limpio y alineado, ver scripts/plantas/), sus muros y puertas van encima.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// Zoom a mano: rueda del mouse (o pellizco del trackpad) hacia el puntero, arrastrar para mover, y los botones + / − /
+// encuadrar (también las teclas + y −, y 0 para encuadrar). Al cambiar de edificio o volver al conjunto se encuadra solo.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { edificioFoco, useApp } from '../../state/store.ts'
 import { useVista, useVrFoco } from '../../state/derived.ts'
 import { ordenEdificios } from '../../engine/params.ts'
 import { colorResaltado, edificioVar, esquema, nombreEdificio } from '../colors.ts'
-import { Segmented } from '../controls.tsx'
+import { Icon, Segmented } from '../controls.tsx'
 import { fmt } from '../../engine/format.ts'
 import { nivelesVisibles, personasVisibles } from '../../engine/metrics.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from '../../engine/geometry.ts'
@@ -41,33 +43,47 @@ function cajaDe(arrs: ArrayLike<number>[], margen = 0.05): Caja | null {
   return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m }
 }
 
-/** La caja de la vista se mueve suave hacia su destino (zoom in / zoom out). */
-function useCajaAnimada(destino: Caja): Caja {
+/**
+ * La caja de la vista se mueve suave hacia su destino (zoom in / zoom out). `ir` anima hacia otra caja (botones);
+ * `poner` la cambia al instante (rueda y arrastre). Un destino nuevo (otro edificio, el conjunto) manda de nuevo.
+ */
+function useCajaAnimada(destino: Caja) {
   const [c, setC] = useState(destino)
+  const [objetivo, setObjetivo] = useState(destino)
   const actual = useRef(destino)
+  const raf = useRef(0)
+  useEffect(() => setObjetivo(destino), [destino])
   useEffect(() => {
     const desde = actual.current
     const reducir = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const inicio = performance.now()
-    let raf = 0
     const paso = () => {
       const k = reducir ? 1 : Math.min(1, (performance.now() - inicio) / 520)
       const e = 1 - Math.pow(1 - k, 3)
       const n = {
-        x: desde.x + (destino.x - desde.x) * e,
-        y: desde.y + (destino.y - desde.y) * e,
-        w: desde.w + (destino.w - desde.w) * e,
-        h: desde.h + (destino.h - desde.h) * e,
+        x: desde.x + (objetivo.x - desde.x) * e,
+        y: desde.y + (objetivo.y - desde.y) * e,
+        w: desde.w + (objetivo.w - desde.w) * e,
+        h: desde.h + (objetivo.h - desde.h) * e,
       }
       actual.current = n
       setC(n)
-      if (k < 1) raf = requestAnimationFrame(paso)
+      if (k < 1) raf.current = requestAnimationFrame(paso)
     }
     paso()
-    return () => cancelAnimationFrame(raf)
-  }, [destino])
-  return c
+    return () => cancelAnimationFrame(raf.current)
+  }, [objetivo])
+  const ir = useCallback((n: Caja) => setObjetivo({ ...n }), [])
+  const poner = useCallback((n: Caja) => {
+    cancelAnimationFrame(raf.current)
+    actual.current = n
+    setC(n)
+  }, [])
+  return { caja: c, actual, ir, poner }
 }
+
+/** La caja escalada por `f` alrededor del punto (x, y) del modelo: ese punto se queda bajo el puntero. */
+const escalar = (c: Caja, f: number, x = c.x + c.w / 2, y = c.y + c.h / 2): Caja => ({ x: x - (x - c.x) * f, y: y - (y - c.y) * f, w: c.w * f, h: c.h * f })
 
 // SVG con Y hacia abajo: se invierte Y
 const P = (a: ArrayLike<number>) => {
@@ -258,8 +274,37 @@ export function Plan2D() {
     // conEspacios depende solo de pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pr, focos, huellas])
-  const caja = useCajaAnimada(destino)
+  const { caja, actual, ir, poner } = useCajaAnimada(destino)
   const u = caja.w / 1000 // unidad de trazo: constante en pantalla durante el zoom
+
+  // zoom a mano: de 1/400 del encuadre (de cerca, un espacio) a 4 veces el encuadre (de lejos)
+  const limitar = useCallback(
+    (c: Caja, f: number) => {
+      const w = Math.min(destino.w * 4, Math.max(destino.w / 400, c.w * f))
+      return w / c.w
+    },
+    [destino],
+  )
+  const zoomBoton = (f: number) => ir(escalar(actual.current, limitar(actual.current, f)))
+  const encuadrar = () => ir(destino)
+  const arrastre = useRef<{ id: number; x: number; y: number; movido: boolean } | null>(null)
+  const recienArrastrado = useRef(false)
+  // la rueda va con un listener nativo (no pasivo) para que no desplace la página
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const rueda = (e: WheelEvent) => {
+      e.preventDefault()
+      const m = svg.getScreenCTM()
+      if (!m) return
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+      const c = actual.current
+      poner(escalar(c, limitar(c, Math.exp(delta * 0.0015)), p.x, -p.y))
+    }
+    svg.addEventListener('wheel', rueda, { passive: false })
+    return () => svg.removeEventListener('wheel', rueda)
+  }, [actual, poner, limitar])
 
   /** Punto del modelo bajo el puntero. */
   const aModelo = (cx: number, cy: number) => {
@@ -310,9 +355,12 @@ export function Plan2D() {
     <div
       className="flex h-full flex-col bg-panel-sunken outline-none"
       tabIndex={0}
-      aria-label="Visor de plantas. Flechas izquierda y derecha: edificio anterior o siguiente; Retroceso: planta de conjunto."
+      aria-label="Visor de plantas. Rueda o + y −: acercar y alejar; arrastrar: mover; 0: encuadrar. Flechas izquierda y derecha: edificio anterior o siguiente; Retroceso: planta de conjunto."
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') mover(1)
+        if (e.key === '+' || e.key === '=') zoomBoton(1 / 1.5)
+        else if (e.key === '-' || e.key === '_') zoomBoton(1.5)
+        else if (e.key === '0') encuadrar()
+        else if (e.key === 'ArrowRight') mover(1)
         else if (e.key === 'ArrowLeft') mover(-1)
         else if (e.key === 'Backspace' && enfocado) enfocar(null)
         else return
@@ -356,7 +404,22 @@ export function Plan2D() {
           className={`h-full w-full ${enfocado ? '' : 'cursor-pointer'}`}
           viewBox={`${caja.x} ${-(caja.y + caja.h)} ${caja.w} ${caja.h}`}
           preserveAspectRatio="xMidYMid meet"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || e.pointerType === 'touch') return
+            arrastre.current = { id: e.pointerId, x: e.clientX, y: e.clientY, movido: false }
+          }}
+          onPointerUp={(e) => {
+            const a = arrastre.current
+            arrastre.current = null
+            recienArrastrado.current = !!a?.movido
+            if (a?.movido && e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+          }}
           onClick={(e) => {
+            // el clic que termina un arrastre no elige nada
+            if (recienArrastrado.current) {
+              recienArrastrado.current = false
+              return
+            }
             const p = aModelo(e.clientX, e.clientY)
             const multi = e.shiftKey || e.ctrlKey || e.metaKey
             if (enfocado && p && !multi) {
@@ -369,6 +432,24 @@ export function Plan2D() {
             if (ed) multi ? useMulti.getState().alternar(ed) : enfocar(ed)
           }}
           onPointerMove={(e) => {
+            const a = arrastre.current
+            if (a && a.id === e.pointerId) {
+              if (!a.movido && Math.hypot(e.clientX - a.x, e.clientY - a.y) > 4) {
+                a.movido = true
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setHover(null)
+              }
+              if (a.movido) {
+                const m = e.currentTarget.getScreenCTM()
+                if (m) {
+                  const c = actual.current
+                  poner({ ...c, x: c.x - (e.clientX - a.x) / m.a, y: c.y + (e.clientY - a.y) / m.d })
+                }
+                a.x = e.clientX
+                a.y = e.clientY
+                return
+              }
+            }
             if (enfocado) return
             const p = aModelo(e.clientX, e.clientY)
             const ed = p && edificioEn(p.x, p.y)
@@ -518,6 +599,19 @@ export function Plan2D() {
         )}
         {enfocado && conPersonas && <ChipSinUbicar n={sinUbicar} />}
         {enfocado && !delNivel.length && <p className="absolute inset-0 grid place-items-center text-body text-ink-secondary">Sin espacios en este nivel.</p>}
+        <div className="glass absolute left-3 top-3 z-10 flex flex-col p-0.5" role="group" aria-label="Zoom de la planta">
+          {(
+            [
+              ['Acercar (+)', 'plus', () => zoomBoton(1 / 1.5)],
+              ['Alejar (−)', 'minus', () => zoomBoton(1.5)],
+              ['Encuadrar (0)', 'frame', encuadrar],
+            ] as const
+          ).map(([t, icono, fn]) => (
+            <button key={icono} onClick={fn} aria-label={t} title={t} className="pressable grid h-[30px] w-[30px] place-items-center rounded-control hover:bg-hover">
+              <Icon name={icono} size={16} />
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

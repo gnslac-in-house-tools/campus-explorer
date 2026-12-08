@@ -11,6 +11,7 @@ import { Confirmar } from '../Dialogo.tsx'
 import { esDeCapaDesajustada, useDesajusteConteo } from '../liga/AvisoLigas.tsx'
 import { capaDeConteo, desajusteConteo } from '../../engine/datos/personas.ts'
 import { borrarNodo, dependientes, estadoLiga, huellaDe, nombreNuevo, type EstadoLiga } from './logica.ts'
+import { SubramasDesdeExcel } from './SubramasDesdeExcel.tsx'
 
 const TEXTO_LIGA: Record<EstadoLiga, string> = {
   sin: 'Sin liga',
@@ -157,6 +158,8 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
   const set = useApp((s) => s.set)
   const [renombrando, setRenombrando] = useState<string | null>(null)
   const [borrando, setBorrando] = useState<NodoDatos | null>(null)
+  /** Rama a la que se le copian sub-ramas desde los filtros de un Excel. */
+  const [desdeExcel, setDesdeExcel] = useState<string | null>(null)
   const estados = useEstados(p, tablas, huellaModelo)
 
   const es = (tipo: NodoDatos['tipo'], id: string) => nodo?.tipo === tipo && nodo.id === id
@@ -310,6 +313,14 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
                           <button onClick={() => nuevaSubrama(r.id)} className={ACCION}>
                             + Sub-rama
                           </button>
+                          <button
+                            onClick={() => setDesdeExcel(r.id)}
+                            disabled={!hayExcel}
+                            className={ACCION}
+                            title="Crear sub-ramas con los mismos filtros que tienen puestos las hojas de un Excel de la carpeta"
+                          >
+                            Desde Excel…
+                          </button>
                           <button onClick={() => setRenombrando(r.id)} className={ACCION}>
                             Renombrar
                           </button>
@@ -380,6 +391,16 @@ export function Arbol({ nodo, onElegir }: { nodo: NodoDatos | null; onElegir: (n
           )
         })}
       </div>
+      {desdeExcel && (
+        <SubramasDesdeExcel
+          rama={desdeExcel}
+          onCerrar={() => setDesdeExcel(null)}
+          onCreadas={(ids) => {
+            setDesdeExcel(null)
+            if (ids[0]) onElegir({ tipo: 'subrama', id: ids[0] })
+          }}
+        />
+      )}
       {borrando && (
         <Confirmar
           titulo={`¿Borrar «${nombreDe(borrando)}»?`}
