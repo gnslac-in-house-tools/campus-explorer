@@ -94,6 +94,9 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
   const esq = useMemo(() => esquema(colorBy, pr.spaces, pr.people, params, vrFoco), [colorBy, pr, params, vrFoco])
   // con un color elegido en la leyenda, lo demás casi desaparece (sin su color) para que lo elegido resalte
   const porLeyenda = !!useLeyendaFiltro()
+  // con un filtro que deja fuera espacios de lo que se dibuja, el contexto (plantas, suelo, bases y envolventes) se
+  // apaga más, para que lo aislado resalte
+  const atenuar = useMemo(() => pr.spaces.some((s) => (!focos.length || focos.includes(s.edificio)) && !visibles.has(s.i)), [pr, focos, visibles])
   const malla = useMemo(() => {
     const fondo = col('var(--scene-bg)')
     // fuera de la leyenda: un gris sin tono, apenas sobre el fondo (atenuar el color dejaba ver su tinte)
@@ -114,7 +117,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
         if (tecla && (focos.length || pendientes.length) && !focos.includes(s.edificio)) return base.clone().lerp(fondo, 0.94)
         if (focos.length && !focos.includes(s.edificio)) return null
         if (visibles.has(s.i)) return base
-        return ocultar ? null : porLeyenda ? apagado : base.clone().lerp(fondo, 0.78)
+        return ocultar ? null : porLeyenda ? apagado : base.clone().lerp(fondo, 0.86)
       },
       sep,
     )
@@ -238,7 +241,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
         <meshStandardMaterial vertexColors flatShading side={THREE.DoubleSide} roughness={0.85} metalness={0} />
       </mesh>
       <lineSegments geometry={malla.aristas}>
-        <lineBasicMaterial color={edge} transparent opacity={0.35} />
+        <lineBasicMaterial color={edge} transparent opacity={atenuar ? 0.2 : 0.35} />
       </lineSegments>
       {edificios.map(({ g, ctx, nombres }, i) => {
         // Color por edificio: la envolvente completa (sólido y contorno) toma el color del edificio
@@ -248,16 +251,16 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
           {g && (
             <>
               <mesh geometry={g.solido} raycast={() => null} renderOrder={2}>
-                <meshStandardMaterial color={cb ?? bld} transparent opacity={cb ? 0.3 : 0.16} depthWrite={false} side={THREE.DoubleSide} />
+                <meshStandardMaterial color={cb ?? bld} transparent opacity={(cb ? 0.3 : 0.16) * (atenuar ? 0.4 : 1)} depthWrite={false} side={THREE.DoubleSide} />
               </mesh>
               <lineSegments geometry={g.lineas} raycast={() => null}>
-                <lineBasicMaterial color={cb ?? edge} transparent opacity={cb ? 0.95 : 0.7} />
+                <lineBasicMaterial color={cb ?? edge} transparent opacity={(cb ? 0.95 : 0.7) * (atenuar ? 0.4 : 1)} />
               </lineSegments>
             </>
           )}
           {ctx && (
             <lineSegments geometry={ctx} raycast={() => null}>
-              <lineBasicMaterial color={edge} transparent opacity={0.45} />
+              <lineBasicMaterial color={edge} transparent opacity={atenuar ? 0.15 : 0.45} />
             </lineSegments>
           )}
         </group>
@@ -265,12 +268,12 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
       })}
       {contextoGeo && (
         <lineSegments geometry={contextoGeo} raycast={() => null}>
-          <lineBasicMaterial color={edge} transparent opacity={0.28} />
+          <lineBasicMaterial color={edge} transparent opacity={atenuar ? 0.1 : 0.28} />
         </lineSegments>
       )}
       {plantasGeo && (
         <lineSegments geometry={plantasGeo} raycast={() => null}>
-          <lineBasicMaterial color={ink} transparent opacity={0.55} />
+          <lineBasicMaterial color={ink} transparent opacity={atenuar ? 0.14 : 0.55} />
         </lineSegments>
       )}
       {selGeo && (
@@ -279,13 +282,13 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
         </lineSegments>
       )}
       {conEtiquetas && <EtiquetaNivel3D spaces={pr.spaces} people={pr.people} grupos={grupos} dibujado={dibujado} sep={sep} />}
-      <Camara spaces={pr.spaces} buildings={pr.buildings} plantas={plantas ?? []} sep={sep} />
+      <Camara spaces={pr.spaces} visibles={visibles} buildings={pr.buildings} plantas={plantas ?? []} sep={sep} />
     </>
   )
 }
 
 /** Encuadre de la cámara y vuelo al espacio o edificio seleccionado; los ángulos van y vienen del cubito de vistas. */
-function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; buildings: Building[]; plantas: Planta[]; sep: number }) {
+function Camara({ spaces, visibles, buildings, plantas, sep }: { spaces: Space[]; visibles: Set<number>; buildings: Building[]; plantas: Planta[]; sep: number }) {
   const { camera, size } = useThree()
   const ctl = useRef<OrbitControlsImpl>(null)
   const vista = useApp((s) => s.vista)
@@ -294,13 +297,17 @@ function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; building
 
   // la cámara se mueve solo con Encuadrar, al cambiar de vista o al pedir un edificio/espacio; no al filtrar ni al
   // cambiar un parámetro: los espacios y la separación se leen de refs
-  const datos = useRef({ spaces, buildings, plantas, sep, aspecto: 1 })
-  datos.current = { spaces, buildings, plantas, sep, aspecto: size.width / Math.max(size.height, 1) }
+  const datos = useRef({ spaces, visibles, buildings, plantas, sep, aspecto: 1 })
+  datos.current = { spaces, visibles, buildings, plantas, sep, aspecto: size.width / Math.max(size.height, 1) }
 
   useEffect(() => {
     const c = ctl.current
-    const { spaces, buildings, plantas, sep, aspecto } = datos.current
-    const set = objetivo ? spaces.filter((s) => (objetivo.tipo === 'espacio' ? s.guid === objetivo.key : objetivo.tipo === 'edificios' ? objetivo.keys.includes(s.edificio) : s.edificio === objetivo.key)) : spaces
+    const { spaces, visibles, buildings, plantas, sep, aspecto } = datos.current
+    const set = objetivo
+      ? spaces.filter((s) =>
+          objetivo.tipo === 'visibles' ? visibles.has(s.i) : objetivo.tipo === 'espacio' ? s.guid === objetivo.key : objetivo.tipo === 'edificios' ? objetivo.keys.includes(s.edificio) : s.edificio === objetivo.key,
+        )
+      : spaces
     const caja = new THREE.Box3()
     const v = new THREE.Vector3()
     for (const s of set.length ? set : spaces)
@@ -324,7 +331,7 @@ function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; building
     }
     if (!c || caja.isEmpty()) return
     // un espacio: al menos 18 m alrededor, para verlo en su contexto (un cuarto chico no llena la pantalla)
-    if (objetivo?.tipo === 'espacio') {
+    if (objetivo?.tipo === 'espacio' || objetivo?.tipo === 'visibles') {
       const m = caja.getCenter(new THREE.Vector3())
       caja.expandByPoint(v.set(m.x - 9, m.y - 9, caja.min.z)).expandByPoint(v.set(m.x + 9, m.y + 9, caja.max.z))
     }
@@ -408,7 +415,8 @@ function Camara({ spaces, buildings, plantas, sep }: { spaces: Space[]; building
 /* ---------- encuadre: quién pide mover la cámara ---------- */
 interface Encuadre {
   n: number
-  objetivo: { tipo: 'edificio' | 'espacio'; key: string } | { tipo: 'edificios'; keys: string[] } | null
+  /** visibles: los espacios que dejan los filtros (p. ej., un tipo de espacio elegido en Stats). */
+  objetivo: { tipo: 'edificio' | 'espacio'; key: string } | { tipo: 'edificios'; keys: string[] } | { tipo: 'visibles' } | null
   pedir: (o: Encuadre['objetivo']) => void
 }
 /** Qué encuadrar para unos edificios filtrados: uno, varios o (sin filtro) el conjunto. */

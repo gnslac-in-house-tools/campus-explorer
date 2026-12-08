@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
-import { fmt, ratio } from '../../engine/format.ts'
+import { fmt } from '../../engine/format.ts'
 import { edificioNivel, type Celda } from '../../engine/metrics.ts'
 import { ordenEdificios, ordenNivel, type Referencia } from '../../engine/params.ts'
 import { nombreEdificio } from '../colors.ts'
@@ -165,7 +165,8 @@ const METRICAS: { k: string; l: string; v: (c: Celda) => number | null; t: (c: C
   { k: 'pu', l: 'Puestos', v: (c) => c.puestos, t: (c) => fmt(c.puestos) },
   { k: 'per', l: 'Personas', v: (c) => c.personas, t: (c) => fmt(c.personas) },
   { k: 'dens', l: 'm²/puesto', v: (c) => (c.puestos ? c.area / c.puestos : null), t: (c) => (c.puestos ? fmt(c.area / c.puestos, 1) : '—') },
-  { k: 'ppp', l: 'Persona : puesto', v: (c) => (c.puestos ? c.pInd / c.puestos : null), t: (c) => (c.puestos ? (c.pInd ? ratio(c.pInd, c.puestos, 1) : '0 pers.') : '—') },
+  // persona : puesto: en la celda solo la x de «1 : x» (el «1 :» partía las celdas en dos renglones); va en la nota
+  { k: 'ppp', l: 'Persona : puesto', v: (c) => (c.puestos ? c.pInd / c.puestos : null), t: (c) => (c.puestos && c.pInd ? fmt(c.puestos / c.pInd, 1) : '—') },
   { k: 'flot', l: '% flot.', v: (c) => (c.personas ? (100 * c.flotantes) / c.personas : null), t: (c) => (c.personas ? `${fmt((100 * c.flotantes) / c.personas)}%` : '—') },
 ]
 
@@ -183,12 +184,13 @@ function EdificioNivel() {
   const mx = Math.max(...vals, 0)
   const paso = (v: number | null) => (v == null || !mx ? 0 : Math.min(5, Math.ceil((5 * Math.max(0, v)) / mx)))
   return (
-    <Section title="Edificio × nivel" id="h-edn">
-      <div className="mb-3">
-        <Selector etiqueta="Métrica" label="Métrica de la tabla" value={m} onChange={setM} options={METRICAS.map((x) => ({ value: x.k, label: x.l }))} />
-      </div>
+    <Section
+      title="Edificio × nivel"
+      id="h-edn"
+      aside={<Selector etiqueta="Métrica" label="Métrica de la tabla" value={m} onChange={setM} options={METRICAS.map((x) => ({ value: x.k, label: x.l }))} />}
+    >
       <div className="overflow-x-auto">
-        <table className="num w-full border-separate border-spacing-[2px] text-caption">
+        <table className="num w-full border-separate border-spacing-[2px] whitespace-nowrap text-caption">
           <thead>
             <tr>
               <th className="text-left font-medium text-ink-secondary">Edificio</th>
@@ -232,7 +234,9 @@ function EdificioNivel() {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-caption text-ink-tertiary">Más intenso = valor más alto. Clic en una celda: filtra ese nivel y abre su planta.</p>
+      <p className="mt-2 text-caption text-ink-tertiary">
+        {m === 'ppp' ? 'Cada celda es la x de 1 persona : x puestos; más intenso = más personas por puesto.' : 'Más intenso = valor más alto.'} Clic en una celda: filtra ese nivel y abre su planta.
+      </p>
     </Section>
   )
 }

@@ -1,13 +1,13 @@
 // Comparador de equipos (reunión 2026-12-02 y Fase C del Explorer original): por vicerrectoría o por dirección, cuántas
 // personas hay (por grupo: las sub-ramas de la capa «Empleados»), sus m² y puestos. Se ordena por cualquier columna, en
 // los dos sentidos: no hay una calificación combinada.
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
 import { fmt, pct, ratio } from '../../engine/format.ts'
 import { SIN_GRUPO, porEquipo, estadoPpp, type FilaEquipo, type NivelEquipo } from '../../engine/metrics.ts'
 import { paletaVicerrectorias } from '../colors.ts'
-import { BotonIcono, Estado, Icon, Section, Segmented, Selector } from '../controls.tsx'
+import { BotonIcono, Icon, Section, Segmented, Selector } from '../controls.tsx'
 
 type Orden = 'personas' | 'area' | 'puestos' | 'dens' | 'ppp' | 'flot' | 'colab' | 'edif' | 'pv' | 'nombre'
 
@@ -74,7 +74,7 @@ export function VicerrectoriasPanel() {
           </span>
         }
       >
-        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <Segmented
             label="Nivel de equipo"
             size="sm"
@@ -85,7 +85,7 @@ export function VicerrectoriasPanel() {
               { value: 'direccion', label: 'Dirección' },
             ]}
           />
-          {/* orden y compartidos: selectores compactos (diez opciones a la vista hacían ruido) */}
+          {/* orden: selector compacto (diez opciones a la vista hacían ruido) */}
           <div className="flex min-w-0 items-center">
             <Selector
               etiqueta="Ordenar"
@@ -117,16 +117,6 @@ export function VicerrectoriasPanel() {
               </span>
             </BotonIcono>
           </div>
-          <Selector
-            etiqueta="Compartidos"
-            label="Espacios compartidos entre vicerrectorías"
-            value={p.compartidos}
-            onChange={(v) => setParams((x) => void (x.compartidos = v))}
-            options={[
-              { value: 'completo', label: 'completo', title: 'Un espacio de varias vicerrectorías cuenta completo en cada una' },
-              { value: 'repartido', label: 'repartido', title: 'Un espacio de varias vicerrectorías se reparte en partes iguales' },
-            ]}
-          />
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-secondary" aria-label="Leyenda">
           {tramos(porGrupo, principales).map((t) => (
@@ -143,7 +133,20 @@ export function VicerrectoriasPanel() {
             <FilaVR key={r.equipo} r={r} nivel={nivel} maxP={maxP} maxA={maxA} color={pal.get(r.padres[0] ?? '')} principales={principales} orden={orden} />
           ))}
         </ul>
-        <p className="mt-3 text-caption text-ink-tertiary">
+        {/* compartidos: es un parámetro del conteo, junto a la nota que lo explica */}
+        <div className="mt-3 border-t border-separator pt-2">
+            <Selector
+              etiqueta="Compartidos"
+              label="Espacios compartidos entre vicerrectorías"
+              value={p.compartidos}
+              onChange={(v) => setParams((x) => void (x.compartidos = v))}
+              options={[
+                { value: 'completo', label: 'completo', title: 'Un espacio de varias vicerrectorías cuenta completo en cada una' },
+                { value: 'repartido', label: 'repartido', title: 'Un espacio de varias vicerrectorías se reparte en partes iguales' },
+              ]}
+            />
+        </div>
+        <p className="mt-1 text-caption text-ink-tertiary">
           Cada columna se ordena por separado; no hay una calificación combinada. Las personas cuentan en la {nivel === 'vicerrectoria' ? 'vicerrectoría' : 'dirección'} de su
           fila de la capa Empleados, si su edificio y nivel tienen espacios visibles. El área y los puestos son los de los espacios marcados con ese equipo en el modelo
           {nivel === 'direccion' ? ' (el color es el de su vicerrectoría)' : ''}{p.compartidos === 'completo' ? '; un espacio compartido cuenta completo en cada una (los totales no se suman)' : '; un espacio compartido se reparte en partes iguales'}.
@@ -154,8 +157,6 @@ export function VicerrectoriasPanel() {
 }
 
 function FilaVR({ r, nivel, maxP, maxA, color, principales, orden }: { r: FilaEquipo; nivel: NivelEquipo; maxP: number; maxA: number; color?: string; principales: string[]; orden: Orden }) {
-  // la columna por la que se ordena va en tinta; las demás, en gris
-  const o = (k: Orden) => (orden === k ? 'num text-ink' : 'num')
   const tr = tramos(r.grupos, principales)
   const resumenGrupos = tr.map((t) => `${fmt(t.n)} ${t.nombre}`).join(', ')
   const p = useApp((s) => s.params)
@@ -203,34 +204,56 @@ function FilaVR({ r, nivel, maxP, maxA, color, principales, orden }: { r: FilaEq
         </div>
         <span className="w-[6.5rem] shrink-0" aria-hidden />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-ink-tertiary">
-        <span className={o('puestos')}>{fmt(r.puestos)} puestos</span>
-        <span className={o('dens')}>{r.puestos ? fmt(r.areaWorkspace / r.puestos, 1) : '—'} m²/puesto</span>
-        <span className={o('ppp')}>
-          persona : puesto {ratio(r.pInd, r.puestos)} {st.estado && <Estado estado={st.estado} texto={st.texto} />}
-        </span>
-        <span className={o('flot')}>{pct(r.flotantes, r.personas)} flotantes</span>
-        <span className={o('colab')} title="Puestos : asientos de colaboración de sus espacios, normalizado a 1 puesto">
-          puesto : colab. {r.puestos && r.capColab ? ratio(r.puestos, r.capColab) : '—'}
-        </span>
-        <span className={o('pv')} title={`${r.porValidar} de sus ${r.espacios} espacios tienen algún campo Por validar`}>
-          {pct(r.porValidar, r.espacios)} por validar
-        </span>
-        <span className={orden === 'edif' ? 'text-ink' : ''} title={r.edificios.join(', ')}>
-          {r.edificios.length} edif.
-          {r.compartidos > 0 && ` · ${r.compartidos} esp. compartidos`}
-        </span>
-        <span className="ml-auto flex gap-1">
+      {/* datos en una rejilla fija (dato arriba, etiqueta abajo): las columnas quedan alineadas de una fila a otra */}
+      <dl className="mt-2.5 grid grid-cols-4 gap-x-3 gap-y-2 text-caption">
+        <Dato k="puestos" orden={orden} label="puestos">{fmt(r.puestos)}</Dato>
+        <Dato k="dens" orden={orden} label="m²/puesto">{r.puestos ? fmt(r.areaWorkspace / r.puestos, 1) : '—'}</Dato>
+        <Dato k="ppp" orden={orden} label="persona : puesto">
+          {ratio(r.pInd, r.puestos)} {st.estado && <Senal estado={st.estado} texto={st.texto} />}
+        </Dato>
+        <Dato k="flot" orden={orden} label="flotantes">{pct(r.flotantes, r.personas)}</Dato>
+        <Dato k="colab" orden={orden} label="puesto : colab." title="Puestos : asientos de colaboración de sus espacios, normalizado a 1 puesto">
+          {r.puestos && r.capColab ? ratio(r.puestos, r.capColab) : '—'}
+        </Dato>
+        <Dato k="pv" orden={orden} label="por validar" title={`${r.porValidar} de sus ${r.espacios} espacios tienen algún campo Por validar`}>
+          {pct(r.porValidar, r.espacios)}
+        </Dato>
+        <Dato k="edif" orden={orden} label={r.compartidos > 0 ? `edif. · ${r.compartidos} compart.` : 'edificios'} title={r.edificios.join(', ')}>
+          {r.edificios.length}
+        </Dato>
+        <div className="flex items-end justify-end">
           <button
             onClick={verEnModelo}
             aria-pressed={on}
-            className={`pressable inline-flex items-center gap-1 rounded-control px-2 py-1 font-medium ${on ? 'bg-hover text-ink' : 'text-ink-secondary hover:bg-hover hover:text-ink'}`}
+            className={`pressable inline-flex items-center gap-1 whitespace-nowrap rounded-control px-2 py-1 font-medium ${on ? 'bg-hover text-ink' : 'text-ink-secondary hover:bg-hover hover:text-ink'}`}
           >
             <Icon name={on ? 'close' : 'filter'} size={12} />
             {on ? 'Quitar filtro' : 'Ver en el modelo'}
           </button>
-        </span>
-      </div>
+        </div>
+      </dl>
     </li>
+  )
+}
+
+/** Un dato de la fila: la cifra (en tinta si es la columna del orden) y su etiqueta debajo. */
+function Dato({ k, orden, label, title, children }: { k: Orden; orden: Orden; label: string; title?: string; children: ReactNode }) {
+  return (
+    // en el HTML va primero la etiqueta (dt, dd); a la vista, la cifra arriba
+    <div className="flex min-w-0 flex-col-reverse" title={title}>
+      <dt className="truncate text-[0.6875rem] text-ink-tertiary">{label}</dt>
+      <dd className={`num truncate font-medium ${orden === k ? 'text-ink' : 'text-ink-secondary'}`}>{children}</dd>
+    </div>
+  )
+}
+
+/** Holgura / equilibrio / presión en corto: el glifo de color, con el texto al pasar el puntero y para lectores de pantalla. */
+function Senal({ estado, texto }: { estado: 'good' | 'warn' | 'crit'; texto: string }) {
+  const color = estado === 'good' ? 'var(--status-within)' : estado === 'crit' ? 'var(--status-over)' : 'var(--ink-secondary)'
+  return (
+    <span title={texto} style={{ color }}>
+      <span aria-hidden>{estado === 'good' ? '▼' : estado === 'crit' ? '▲' : '●'}</span>
+      <span className="sr-only">{texto}</span>
+    </span>
   )
 }

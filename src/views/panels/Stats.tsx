@@ -11,6 +11,7 @@ import { fmt } from '../../engine/format.ts'
 import { ordenEdificios, ordenNivel } from '../../engine/params.ts'
 import { catVar, edificioVar, nombreEdificio, ordenCategoria, paletaVicerrectorias } from '../colors.ts'
 import { BotonIcono, Icon, Segmented } from '../controls.tsx'
+import { useEncuadre } from '../scene/Viewport3D.tsx'
 
 const DIMS: { value: StatsDim; label: string; padre: string; hijo: string; todos: string }[] = [
   { value: 'espacio', label: 'Tipo de espacio', padre: 'Categoría', hijo: 'Tipo de espacio', todos: 'Todas las categorías' },
@@ -127,9 +128,14 @@ export function Stats() {
       return set({ filtros: { ...fs, nivel: niveles }, ...(niveles.length === 1 ? { planta: { edificio: n.padre, nivel: niveles[0] } } : {}) })
     }
     if (!n.padre) return set({ filtros: multi ? togglePadre(f, pk, hk, n.key) : { ...f, [pk]: [n.key], [hk]: [] } })
+    // un hijo (el nivel más fino): la cámara se acerca a los espacios que quedan
+    elegirHijo(n, multi)
+    useEncuadre.getState().pedir({ tipo: 'visibles' })
+  }
+  const elegirHijo = (n: Nodo, multi: boolean) => {
     const hermanos = (nodos.find((p) => p.key === n.padre)?.hijos ?? []).map((h) => h.key)
     // dentro del drill (el padre completo): el primer clic deja solo a este hijo
-    if (f[pk].includes(n.padre)) return set({ filtros: { ...f, [pk]: f[pk].filter((x) => x !== n.padre), [hk]: [...f[hk], n.key] } })
+    if (n.padre && f[pk].includes(n.padre)) return set({ filtros: { ...f, [pk]: f[pk].filter((x) => x !== n.padre), [hk]: [...f[hk], n.key] } })
     if (multi || hijoElegido(n)) return set({ filtros: toggleHijo(f, pk, hk, n.key, hermanos) })
     // un clic simple en un hijo lo deja solo a él (como el clic en una barra de Power BI)
     return set({ filtros: { ...f, [pk]: [], [hk]: [n.key] } })

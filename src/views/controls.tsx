@@ -60,7 +60,7 @@ export function Selector<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <label className="pressable relative flex h-[28px] shrink-0 items-center gap-1.5 rounded-control pl-2 pr-6 text-caption hover:bg-hover">
+    <label className="pressable relative inline-flex h-[28px] w-fit shrink-0 items-center gap-1.5 rounded-control pl-2 pr-6 text-caption hover:bg-hover">
       <span className="text-ink-secondary">{etiqueta}</span>
       <select
         value={value}
