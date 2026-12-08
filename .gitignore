@@ -1,0 +1,25 @@
+node_modules
+dist
+.cache
+*.log
+.vite
+# Datos del cliente sin anonimizar y material de traspaso: nunca al repo
+references/
+# Archivos temporales de Office
+~$*
+_planos_dwg/
+# Datos de origen del cliente: nunca en este repositorio
+references*/
+**/references*/
+_entrada/
+*.3dm
+*.dwg
+*.dxf
+*.xlsx
+*.zip
+# La app va vacía: ningún dato del usuario entra al repo ni al build
+*.xls
+plantas.json
+contexto.json
+datos/
+campus-explorer.proyecto*.json
