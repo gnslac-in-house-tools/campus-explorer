@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { densidadUtil, esArchivoAreaUtil, filasAreaUtil, ligarAreaUtil } from './areaUtil.ts'
+import { densidadUtil, esArchivoAreaUtil, esCurvaAreaUtil, filasAreaUtil, ligarAreaUtil, sumarFilas } from './areaUtil.ts'
 
 describe('archivo de área útil', () => {
   it('se reconoce por el nombre', () => {
@@ -63,5 +63,28 @@ describe('densidad con área útil', () => {
   it('un nivel incompleto (filtro que no es de edificio o nivel) la vuelve parcial', () => {
     expect(densidadUtil([todos[0]], todos, porNivel).parcial).toBe(true)
     expect(densidadUtil(todos.slice(0, 2), todos, porNivel)).toMatchObject({ areaUtil: 100, puestos: 10, parcial: false })
+  })
+})
+
+describe('curvas de área útil en el modelo', () => {
+  it('se reconocen por la capa o por el User Text «Tipo»', () => {
+    expect(esCurvaAreaUtil('Área útil', undefined)).toBe(true)
+    expect(esCurvaAreaUtil('Planos::Area_util', '')).toBe(true)
+    expect(esCurvaAreaUtil('Default', 'Área útil')).toBe(true)
+    expect(esCurvaAreaUtil('Default', 'Muro')).toBe(false)
+    expect(esCurvaAreaUtil('Área útil::Notas', undefined)).toBe(false)
+  })
+
+  it('las curvas de un mismo nivel se suman', () => {
+    expect(
+      sumarFilas([
+        { edificio: 'A', nivel: 'N1', area: 10 },
+        { edificio: 'A', nivel: 'N1', area: 5 },
+        { edificio: 'A', nivel: 'N2', area: 7 },
+      ]),
+    ).toEqual([
+      { edificio: 'A', nivel: 'N1', area: 15 },
+      { edificio: 'A', nivel: 'N2', area: 7 },
+    ])
   })
 })

@@ -1,5 +1,5 @@
-// Área útil por edificio y nivel (un Excel en la carpeta, p. ej. el resumen que sale de la capa «Área útil» de Rhino)
-// y la densidad que la usa: m² de área útil ÷ puestos. El área útil solo existe por nivel completo: no se reparte por
+// Área útil por edificio y nivel (las curvas de la capa «Área útil» del .3dm o, si el modelo no las trae, un Excel en la
+// carpeta con el resumen por nivel) y la densidad que la usa: m² de área útil ÷ puestos. El área útil solo existe por nivel completo: no se reparte por
 // categoría ni por equipo. Motor puro.
 import { proponerNormalizacion } from './datos/normalizar.ts'
 
@@ -14,6 +14,27 @@ const plegar = (s: string): string => s.normalize('NFD').replace(/\p{Diacritic}/
 /** ¿El nombre de archivo es el del área útil? («…Area_util.xlsx», «área útil.xlsx», «area-util.xlsx»). */
 export const esArchivoAreaUtil = (nombre: string): boolean =>
   /\.xlsx$/i.test(nombre) && /area[\s_-]*util/.test(plegar(nombre))
+
+/**
+ * ¿Es una curva de área útil? Por su User Text «Tipo» = «Área útil» o por su capa (la capa o la última parte de su ruta).
+ * Va por Tipo además de la capa porque en los modelos hay curvas de área útil que quedaron en otra capa.
+ */
+export function esCurvaAreaUtil(capa: string, tipo: string | undefined): boolean {
+  const util = (x: string) => /^area[\s_-]*util$/.test(plegar(x))
+  return util(tipo ?? '') || util(capa.split('::').pop() ?? '')
+}
+
+/** Une las filas de un mismo edificio y nivel (sumando su área). */
+export function sumarFilas(filas: FilaAreaUtil[]): FilaAreaUtil[] {
+  const suma = new Map<string, FilaAreaUtil>()
+  for (const f of filas) {
+    const k = `${f.edificio}|${f.nivel}`
+    const x = suma.get(k)
+    if (x) x.area += f.area
+    else suma.set(k, { ...f })
+  }
+  return [...suma.values()]
+}
 
 /** La hoja preferida si el libro la trae; si no, la primera cuyos encabezados sirvan (ver `filasAreaUtil`). */
 export const HOJA_AREA_UTIL = 'Resumen por nivel'
@@ -40,25 +61,22 @@ export function filasAreaUtil(hoja: unknown[][]): FilaAreaUtil[] | null {
   const cE = h.indexOf('edificio')
   const cN = h.indexOf('nivel')
   const cA = h.findIndex((x) => x.startsWith('area'))
-  const suma = new Map<string, FilaAreaUtil>()
+  const filas: FilaAreaUtil[] = []
   for (const f of hoja.slice(i + 1)) {
     const edificio = String(f[cE] ?? '').trim()
     const nivel = String(f[cN] ?? '').trim()
     const area = numero(f[cA])
     if (!edificio || !nivel || area === null || plegar(edificio).startsWith('total')) continue
-    const k = `${edificio}|${nivel}`
-    const x = suma.get(k)
-    if (x) x.area += area
-    else suma.set(k, { edificio, nivel, area })
+    filas.push({ edificio, nivel, area })
   }
-  return [...suma.values()]
+  return sumarFilas(filas)
 }
 
 export interface AreaUtilLigada {
   fuente: string
   /** nivelClave del modelo («edificio|nivel») → m² de área útil. */
   porNivel: Map<string, number>
-  /** Filas del Excel cuyo edificio y nivel no están en el modelo. */
+  /** Filas cuyo edificio y nivel no están en el modelo. */
   sinPareja: FilaAreaUtil[]
 }
 

@@ -415,8 +415,12 @@ export const useApp = create<State>((set, get) => {
             avisos.push(`${cl.contexto}: ${mensaje(e)}`)
           }
         }
+        // el área útil sale de la capa «Área útil» del modelo; el Excel solo si el modelo no la trae
         let areaUtil: Partes['areaUtil']
-        if (cl.areaUtil) {
+        if (modelo.areaUtil?.length) {
+          areaUtil = { nombre: `${elegidos.modelo}, capa «Área útil»`, filas: modelo.areaUtil }
+          if (cl.areaUtil) avisos.push(`${cl.areaUtil}: no se usó; el área útil sale de la capa «Área útil» del modelo`)
+        } else if (cl.areaUtil) {
           try {
             areaUtil = { nombre: cl.areaUtil, filas: leerAreaUtil(await c.leer(cl.areaUtil)) }
           } catch (e) {

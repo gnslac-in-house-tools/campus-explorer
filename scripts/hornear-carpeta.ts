@@ -88,13 +88,18 @@ const elegidos = [cl.proyecto, cl.plantas, cl.contexto, ...cl.modelos, ...cl.exc
 const cabecera: CabeceraPaquete = { nombre: path.basename(path.resolve(raiz)), archivos: [], modelos: {} }
 const datos: Uint8Array[] = []
 for (const nombre of elegidos) {
+  // si todos los modelos traen la capa «Área útil», el Excel de área útil sobra (la app no lo usaría)
+  if (nombre === cl.areaUtil && cl.modelos.every((m) => cabecera.modelos[m]?.areaUtil?.length)) {
+    console.log(`  ${nombre}: fuera (el área útil sale de la capa del modelo)`)
+    continue
+  }
   const b = fs.readFileSync(path.join(raiz, nombre))
   let d: Uint8Array = b
   if (cl.modelos.includes(nombre)) {
     const parte = (await leerParte('modelo', nombre, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)).modelo!
     cabecera.modelos[nombre] = redondear(parte)
     d = new Uint8Array(0)
-    console.log(`  ${nombre}: ${parte.spaces.length} espacios leídos`)
+    console.log(`  ${nombre}: ${parte.spaces.length} espacios y ${parte.areaUtil?.length ?? 0} niveles con área útil leídos`)
   } else if (nombre.toLowerCase().endsWith('.xlsx')) {
     d = zipSinCompresion(b)
   }
@@ -115,4 +120,4 @@ fs.mkdirSync(path.dirname(salida), { recursive: true })
 // primera línea: el códec; luego el base64
 fs.writeFileSync(salida, `${codec}\n${comprimido.toString('base64')}`)
 const mb = (n: number) => (n / 1e6).toFixed(2) + ' MB'
-console.log(`Carpeta horneada: ${elegidos.join(', ')} · ${mb(paquete.length)} → ${codec} ${mb(comprimido.length)} → ${salida}`)
+console.log(`Carpeta horneada: ${cabecera.archivos.map((a) => a.nombre).join(', ')} · ${mb(paquete.length)} → ${codec} ${mb(comprimido.length)} → ${salida}`)

@@ -1,7 +1,8 @@
 // Un .3dm de Rhino → espacios crudos: por objeto, su User Text y la huella de su malla de render.
 // Los objetos deben haberse guardado con mallas de render (Rhino las guarda al sombrear la vista); sin malla, el
 // espacio se marca «sin geometría» y se reporta.
-import { boundaryEdges, footprint } from '../engine/geometry.ts'
+import { esCurvaAreaUtil, sumarFilas, type FilaAreaUtil } from '../engine/areaUtil.ts'
+import { boundaryEdges, footprint, polygonArea } from '../engine/geometry.ts'
 import type { RawSpace } from '../engine/types.ts'
 import { loadRhino3dm } from './rhino.ts'
 
@@ -12,6 +13,8 @@ export interface Modelo3dm {
   spaces: RawSpace[]
   escala: number
   avisos: string[]
+  /** Área útil por edificio y nivel, de las curvas cerradas de la capa «Área útil» (vacío si el modelo no la trae). */
+  areaUtil: FilaAreaUtil[]
 }
 
 /** Metros por unidad del modelo (UnitSystem de Rhino). */
@@ -53,6 +56,36 @@ function mallasDe(rh: any, g: any): { pos: number[]; idx: number[] }[] {
   return out
 }
 
+/** Vértices [x,y,…] de una curva plana (en unidades del modelo): exactos en tramos rectos, muestreados en arcos y NURBS curvas. */
+function contornoCurva(g: any): number[] {
+  const tipo = g?.constructor?.name
+  const out: number[] = []
+  const pl = tipo !== 'PolylineCurve' && g?.isPolyline?.() ? g.tryGetPolyline() : null
+  if (pl) {
+    for (let i = 0; i < pl.count; i++) {
+      const p = pl.get(i)
+      out.push(p[0], p[1])
+    }
+  } else if (tipo === 'PolylineCurve') {
+    for (let i = 0; i < g.pointCount; i++) {
+      const p = g.point(i)
+      out.push(p[0], p[1])
+    }
+  } else if (tipo === 'LineCurve') {
+    out.push(g.pointAtStart[0], g.pointAtStart[1])
+  } else if (tipo === 'PolyCurve') {
+    for (let i = 0; i < g.segmentCount; i++) out.push(...contornoCurva(g.segmentCurve(i)))
+  } else if (g?.domain) {
+    const [t0, t1] = g.domain
+    const n = 128
+    for (let i = 0; i < n; i++) {
+      const p = g.pointAt(t0 + ((t1 - t0) * i) / n)
+      out.push(p[0], p[1])
+    }
+  }
+  return out
+}
+
 export async function read3dm(bytes: ArrayBuffer | Uint8Array): Promise<Modelo3dm> {
   const rh = await loadRhino3dm()
   const doc = rh.File3dm.fromByteArray(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
@@ -62,18 +95,45 @@ export async function read3dm(bytes: ArrayBuffer | Uint8Array): Promise<Modelo3d
   const L = doc.layers()
   for (let i = 0; i < L.count; i++) capas[i] = L.get(i).fullPath
   const objs = doc.objects()
+  // capa de cada objeto, para evaluar el campo de texto %<ObjectLayer("guid")>% (fuera de Rhino nadie lo evalúa)
+  const capaDe = new Map<string, string>()
+  for (let i = 0; i < objs.count; i++) {
+    const a = objs.get(i).attributes()
+    capaDe.set(String(a.id).toLowerCase(), capas[a.layerIndex] ?? '')
+  }
+  let sinEvaluar = 0
+  const evaluar = (v: string): string => {
+    if (!v.includes('%<')) return v
+    const r = v.replace(/%<\s*ObjectLayer\(\s*"([0-9a-f-]+)"\s*\)\s*>%/gi, (m, g: string) => {
+      const c = capaDe.get(g.toLowerCase())
+      return c === undefined ? m : (c.split('::').pop() ?? c)
+    })
+    if (r.includes('%<')) sinEvaluar++
+    return r
+  }
   const spaces: RawSpace[] = []
   const avisos: string[] = []
+  const utiles: FilaAreaUtil[] = []
   let sinTexto = 0
   for (let i = 0; i < objs.count; i++) {
     const o = objs.get(i)
     const a = o.attributes()
     const attrs: Record<string, string> = {}
     for (const [k, v] of a.getUserStrings() as [string, string][]) attrs[k] = String(v ?? '').trim()
+    if (esCurvaAreaUtil(capas[a.layerIndex] ?? '', attrs['Tipo'])) {
+      const g = o.geometry()
+      const edificio = attrs['Edificio'] ?? ''
+      const nivel = attrs['Nivel'] ?? ''
+      if (!g?.isClosed) avisos.push(`Área útil: una curva abierta${edificio ? ` (${edificio} ${nivel})` : ''} no se contó`)
+      else if (!edificio || !nivel) avisos.push('Área útil: una curva sin User Text «Edificio» o «Nivel» no se contó')
+      else utiles.push({ edificio, nivel, area: Math.abs(polygonArea(contornoCurva(g))) * escala * escala })
+      continue
+    }
     if (!attrs['ID']) {
       sinTexto++
       continue // no es un espacio (curvas, contexto, objetos sin User Text)
     }
+    for (const k in attrs) attrs[k] = evaluar(attrs[k])
     const mallas = mallasDe(rh, o.geometry())
     // une las mallas de las caras en un solo arreglo
     const pos: number[] = []
@@ -99,8 +159,9 @@ export async function read3dm(bytes: ArrayBuffer | Uint8Array): Promise<Modelo3d
       sinGeometria,
     })
   }
+  if (sinEvaluar) avisos.push(`${sinEvaluar} valores de User Text son fórmulas de Rhino (%<…>%) que no se pudieron evaluar`)
   if (sinTexto) avisos.push(`${sinTexto} objetos sin User Text «ID» se ignoraron`)
-  return { spaces, escala, avisos }
+  return { spaces, escala, avisos, areaUtil: sumarFilas(utiles) }
 }
 
 /** Traslada los espacios al origen local (centro de su caja) y calcula sus contornos. */

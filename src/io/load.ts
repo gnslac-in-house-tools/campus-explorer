@@ -11,20 +11,20 @@ import { contextoLocal, type ArchivoContexto } from './contexto.ts'
 export type Fuente = 'modelo' | 'bases'
 
 export interface Partes {
-  modelo?: { nombre: string; spaces: RawSpace[]; avisos: string[] }
+  modelo?: { nombre: string; spaces: RawSpace[]; avisos: string[]; areaUtil?: FilaAreaUtil[] }
   bases?: { nombre: string; outlines: Outline[] }
   /** Plantas arquitectónicas alineadas (scripts/plantas/armar.ts), de plantas.json en la carpeta. */
   plantas?: ArchivoPlantas
   /** Plano de conjunto simplificado (scripts/plantas/contexto.ts), de contexto.json en la carpeta. */
   contexto?: ArchivoContexto
-  /** Área útil por edificio y nivel, del Excel de la carpeta que la trae (engine/areaUtil.ts). */
+  /** Área útil por edificio y nivel: de la capa «Área útil» del modelo o, si no la trae, del Excel de la carpeta (engine/areaUtil.ts). */
   areaUtil?: { nombre: string; filas: FilaAreaUtil[] }
 }
 
 export async function leerParte(f: Fuente, nombre: string, bytes: ArrayBuffer): Promise<Partes> {
   if (f === 'modelo') {
     const m = await read3dm(bytes)
-    return { modelo: { nombre, spaces: m.spaces, avisos: m.avisos } }
+    return { modelo: { nombre, spaces: m.spaces, avisos: m.avisos, areaUtil: m.areaUtil } }
   }
   return { bases: { nombre, outlines: await readBases(nombre, bytes) } }
 }
