@@ -386,7 +386,8 @@ export const useApp = create<State>((set, get) => {
       try {
         // plantas.json y contexto.json como los clasifica `clasificar` (sin distinguir mayúsculas)
         const cl = clasificar((await c.listar()).map((a) => a.nombre))
-        const modelo = (await leerParte('modelo', elegidos.modelo, await c.leer(elegidos.modelo))).modelo!
+        const modelo =
+          c.modeloLeido?.(elegidos.modelo) ?? (await leerParte('modelo', elegidos.modelo, await c.leer(elegidos.modelo))).modelo!
         const avisos = [...modelo.avisos]
         // las bases, plantas y contexto son opcionales: si uno falla se avisa y se sigue
         const outlines: Outline[] = []

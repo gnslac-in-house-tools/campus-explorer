@@ -1,6 +1,7 @@
 // Distribución (la de gfit): barra superior, franja de KPIs, visor a la izquierda y panel a la derecha. Sin carpeta
 // abierta, la bienvenida; la ventana de datos se abre encima de todo.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { SHAREPOINT, carpetaEmbebida } from './io/embebido.ts'
 import { useApp, type Tab } from './state/store.ts'
 import { useProyecto } from './state/proyecto.ts'
 import { VistaContext, useComputeVista } from './state/derived.ts'
@@ -33,6 +34,8 @@ export function App() {
   const vista = useComputeVista()
   const carga = useApp((s) => s.carga)
   const carpeta = useProyecto((s) => s.carpeta)
+  const errorCarpeta = useApp((s) => s.errorCarpeta)
+  const [sinCarpeta, setSinCarpeta] = useState(false)
 
   useEffect(() => {
     // modo de desarrollo: ?carpeta=dev abre la carpeta de CAMPUS_CARPETA sin la bienvenida (no entra al build).
@@ -40,6 +43,14 @@ export function App() {
     if (import.meta.env.DEV && !devAbierta && new URLSearchParams(window.location.search).get('carpeta') === 'dev') {
       devAbierta = true
       void import('./io/carpetaDev.ts').then(({ carpetaDev }) => useApp.getState().usarCarpeta(carpetaDev()))
+    }
+    // build de un solo archivo: abre la carpeta que va dentro del HTML, sin la bienvenida
+    if (SHAREPOINT && !devAbierta) {
+      devAbierta = true
+      void carpetaEmbebida().then((c) => {
+        if (c) return useApp.getState().usarCarpeta(c)
+        setSinCarpeta(true)
+      }).catch(() => setSinCarpeta(true))
     }
   }, [])
 
@@ -70,6 +81,10 @@ export function App() {
       window.removeEventListener('keydown', historial)
     }
   }, [])
+
+  if (!carpeta && SHAREPOINT && !sinCarpeta && !errorCarpeta) {
+    return <div className="grid h-full place-items-center text-sm text-[var(--ink-secondary)]">Abriendo los datos…</div>
+  }
 
   if (!carpeta) {
     return (

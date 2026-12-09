@@ -1,5 +1,6 @@
 // Bases de edificios desde un .dwg (LibreDWG en WebAssembly, como gfit src/io/site/dwg.ts) o un .dxf (dxf-parser):
 // solo las polilíneas CERRADAS (LWPOLYLINE / POLYLINE con bandera de cerrada). Un arco (bulge) se muestrea.
+import { SHAREPOINT } from './embebido.ts'
 import type { Outline } from '../engine/types.ts'
 
 interface P {
@@ -84,6 +85,7 @@ async function wasmDwg(): Promise<ArrayBuffer> {
 }
 
 export async function readDwg(bytes: ArrayBuffer): Promise<Outline[]> {
+  if (SHAREPOINT) throw new Error('esta versión de un solo archivo no lee .dwg; guarda las bases como .dxf')
   const [lib, wasm] = await Promise.all([import('@mlightcad/libredwg-web'), wasmDwg()])
   // locateFile: que el pegamento de Emscripten no arme la URL del .wasm (en un iframe blob: falla); ya va el binario
   const dwg = lib.LibreDwg.createByWasmInstance(await lib.createModule({ wasmBinary: wasm, locateFile: (f: string) => f } as never))

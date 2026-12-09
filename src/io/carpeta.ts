@@ -26,6 +26,8 @@ export interface Carpeta {
    * casilleros usan el diálogo de archivos). null si no existe.
    */
   abrirRuta?(ruta: string): Promise<import('./entradas.ts').ArchivoExterno | null>
+  /** Solo la carpeta del build de un solo archivo: el .3dm ya leído (sin rhino3dm). null si no lo trae. */
+  modeloLeido?(nombre: string): NonNullable<import('./load.ts').Partes['modelo']> | null
 }
 
 export const MENSAJE_SOLO_LECTURA = 'La carpeta es de solo lectura'

@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 import { promises as fs } from 'node:fs'
+import fsSync from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 
@@ -97,15 +99,94 @@ function campusCarpetaDev(): Plugin {
   }
 }
 
-export default defineConfig({
-  base: './',
-  plugins: [react(), campusCarpetaDev()],
-  resolve: {
-    alias: [
-      // el WebAssembly de LibreDWG (lector de .dwg): el paquete no exporta su ruta
-      { find: /^libredwg-wasm(?=\?|$)/, replacement: aqui('./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm') },
-    ],
-    preserveSymlinks: true,
+/**
+ * Arranca el JS de la app, que va en gzip dentro de <script id="ce-app">: lo descomprime y lo inserta como módulo.
+ * La vista previa de SharePoint pone un nonce a cada <script> del archivo y su CSP rechaza los que no lo traen, así
+ * que el módulo nuevo copia ese nonce.
+ */
+const CARGADOR = `
+const el = document.getElementById('ce-app')
+try {
+  const gz = Uint8Array.from(atob(el.textContent.trim()), (c) => c.charCodeAt(0))
+  const s = document.createElement('script')
+  s.type = 'module'
+  const nonce = [...document.scripts].find((x) => x.nonce)?.nonce
+  if (nonce) s.nonce = nonce
+  s.textContent = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+  el.remove()
+  document.body.appendChild(s)
+} catch (e) {
+  document.getElementById('root').textContent = 'No se pudo arrancar la app: ' + (e && e.message)
+}`
+
+/**
+ * Build de un solo archivo (`npm run build:sharepoint`): la vista previa de SharePoint corre el HTML en un iframe
+ * aislado sin red (ni archivos vecinos ni CDN), así que todo va en UN archivo: JS y CSS en línea y la carpeta de datos
+ * que preparó scripts/hornear-carpeta.ts (.cache/carpeta.b64). Sin lector de .dwg (12 MB de WebAssembly).
+ */
+const unArchivo = (): Plugin => ({
+  name: 'campus-un-archivo',
+  enforce: 'post',
+  // sobre los archivos ya escritos: en generateBundle Vite todavía no reemplaza sus marcadores (__VITE_PRELOAD__)
+  writeBundle(opciones) {
+    const dir = opciones.dir ?? aqui('./dist-sharepoint')
+    const leer = (n: string) => fsSync.readFileSync(path.join(dir, n), 'utf8')
+    let doc = leer('index.html')
+    const inlinados: string[] = []
+    doc = doc.replace(/<link[^>]*href="\.\/([^"]+\.css)"[^>]*>/g, (_m, n: string) => {
+      inlinados.push(n)
+      return `<style>${leer(n)}</style>`
+    })
+    let app = ''
+    doc = doc.replace(/<script([^>]*) src="\.\/([^"]+\.js)"([^>]*)><\/script>/g, (_m, _a, n: string) => {
+      inlinados.push(n)
+      app = zlib.gzipSync(fsSync.readFileSync(path.join(dir, n)), { level: 9 }).toString('base64')
+      return `<script type="module">${CARGADOR}</script>`
+    })
+    for (const n of inlinados) fsSync.rmSync(path.join(dir, n))
+    for (const sub of new Set(inlinados.map((n) => path.dirname(n)).filter((d) => d !== '.'))) {
+      if (!fsSync.readdirSync(path.join(dir, sub)).length) fsSync.rmdirSync(path.join(dir, sub))
+    }
+    const [codec, carpeta] = fsSync.readFileSync(aqui('./.cache/carpeta.b64'), 'utf8').split('\n')
+    const extra = [
+      `<script type="application/octet-stream" id="ce-app">${app}</script>`,
+      `<script type="application/octet-stream" id="ce-carpeta" data-codec="${codec}">${carpeta}</script>`,
+    ].join('\n')
+    // el ÚLTIMO </body>: el JS ya en línea también contiene «</body>» (plantillas de SheetJS)
+    const fin = doc.lastIndexOf('</body>')
+    doc = `${doc.slice(0, fin)}${extra}\n${doc.slice(fin)}`
+    fsSync.writeFileSync(path.join(dir, 'index.html'), doc)
   },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+})
+
+export default defineConfig(({ mode }) => {
+  const sp = mode === 'sharepoint'
+  const vacio = aqui('./src/io/vacio.ts')
+  return {
+    base: './',
+    plugins: [react(), ...(sp ? [unArchivo()] : [campusCarpetaDev()])],
+    resolve: {
+      alias: sp
+        ? [
+            // sin lector de .dwg: su WebAssembly (12 MB) no cabe en la vista previa
+            { find: /^libredwg-wasm(?=\?|$)/, replacement: vacio },
+            { find: /^@mlightcad\/libredwg-web$/, replacement: vacio },
+          ]
+        : [
+            // el WebAssembly de LibreDWG (lector de .dwg): el paquete no exporta su ruta
+            { find: /^libredwg-wasm(?=\?|$)/, replacement: aqui('./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm') },
+          ],
+      preserveSymlinks: true,
+    },
+    build: sp
+      ? {
+          outDir: 'dist-sharepoint',
+          assetsInlineLimit: () => true,
+          cssCodeSplit: false,
+          modulePreload: false,
+          rollupOptions: { output: { inlineDynamicImports: true } },
+        }
+      : undefined,
+    test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  }
 })

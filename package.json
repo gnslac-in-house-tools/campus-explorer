@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:sharepoint": "node scripts/hornear-carpeta.ts && vite build --mode sharepoint",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
@@ -21,6 +22,7 @@
     "react-dom": "^19.3.1",
     "three": "^0.181.2",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xzwasm": "^0.1.2",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
