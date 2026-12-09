@@ -1,4 +1,5 @@
 // Tipos del motor. El motor es puro: JSON entra, JSON sale. Sin React, sin DOM, sin store.
+import type { FilaAreaUtil } from './areaUtil.ts'
 import type { Planta } from '../io/plantas.ts'
 import type { Contexto } from '../io/contexto.ts'
 
@@ -68,6 +69,8 @@ export interface Dataset {
   origin: [number, number]
   fuentes: { modelo?: string; bases?: string }
   avisos: string[]
+  /** Área útil por edificio y nivel (un Excel de la carpeta, ver engine/areaUtil.ts); sin él, null o ausente. */
+  areaUtil?: { fuente: string; filas: FilaAreaUtil[] } | null
 }
 
 export type ReglaPuesto = 'uno' | 'asientos' | 'asientosMin1' | 'cero'

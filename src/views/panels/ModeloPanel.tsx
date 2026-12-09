@@ -99,8 +99,8 @@ function Referencias() {
     <Section title="Referencias" id="h-ref" aside={<span className="text-caption text-ink-secondary">{filtrado ? 'vista filtrada' : 'todo el campus'}</span>}>
       <div className="divide-y divide-separator">
         <Bullet
-          label="Densidad total"
-          formula={`área ${p.catDensidadTotal.join(' + ')} ÷ puestos`}
+          label={kpis.densTotal.label}
+          formula={ag.densUtil ? 'área útil ÷ puestos (por edificio y nivel)' : `área ${p.catDensidadTotal.join(' + ')} ÷ puestos`}
           valor={kpis.densTotal.value}
           texto={kpis.densTotal.display}
           unidad="m²/puesto"
@@ -153,7 +153,11 @@ function Referencias() {
           fmtRef={(v) => `1 : ${fmt(1 / v, 2)}`}
         />
       </div>
-      <p className="mt-2 text-caption text-ink-tertiary">Las referencias de densidad son en área bruta; la del modelo es neta: no son directamente comparables.</p>
+      <p className="mt-2 text-caption text-ink-tertiary">
+        {ag.densUtil
+          ? 'La densidad usa el área útil por nivel; las referencias son en área bruta: compárense con cuidado.'
+          : 'Las referencias de densidad son en área bruta; la del modelo es neta: no son directamente comparables.'}
+      </p>
     </Section>
   )
 }
@@ -170,14 +174,27 @@ const METRICAS: { k: string; l: string; v: (c: Celda) => number | null; t: (c: C
   { k: 'flot', l: '% flot.', v: (c) => (c.personas ? (100 * c.flotantes) / c.personas : null), t: (c) => (c.personas ? `${fmt((100 * c.flotantes) / c.personas)}%` : '—') },
 ]
 
+/** Solo si la carpeta trae el Excel de área útil (es por nivel completo: en un nivel partido por un filtro, «—»). */
+const utilDe = (c: Celda) => (c.parcial ? null : c.util)
+const METRICAS_UTIL: typeof METRICAS = [
+  { k: 'util', l: 'Área útil', v: utilDe, t: (c) => (utilDe(c) == null ? '—' : fmt(utilDe(c)!)) },
+  {
+    k: 'dutil',
+    l: 'Útil/puesto',
+    v: (c) => (utilDe(c) != null && c.puestosUtil ? utilDe(c)! / c.puestosUtil : null),
+    t: (c) => (utilDe(c) != null && c.puestosUtil ? fmt(utilDe(c)! / c.puestosUtil, 1) : '—'),
+  },
+]
+
 function EdificioNivel() {
-  const { vis, pr, grupos } = useVista()
+  const { vis, pr, grupos, util } = useVista()
   const p = useApp((s) => s.params)
   const [m, setM] = useState('m2')
   const set = useApp((s) => s.set)
   const setFiltro = useApp((s) => s.setFiltro)
-  const { G, T, niveles } = useMemo(() => edificioNivel(vis, pr.people, p, grupos), [vis, pr, p, grupos])
-  const met = METRICAS.find((x) => x.k === m)!
+  const { G, T, niveles } = useMemo(() => edificioNivel(vis, pr.people, p, grupos, util), [vis, pr, p, grupos, util])
+  const metricas = util ? [...METRICAS, ...METRICAS_UTIL] : METRICAS
+  const met = metricas.find((x) => x.k === m) ?? metricas[0]
   const cols = [...niveles.keys()].sort((a, b) => ordenNivel(a) - ordenNivel(b) || a.localeCompare(b))
   const filas = [...T.keys()].sort(ordenEdificios)
   const vals = [...G.values()].map(met.v).filter((x): x is number => x != null && isFinite(x))
@@ -187,7 +204,7 @@ function EdificioNivel() {
     <Section
       title="Edificio × nivel"
       id="h-edn"
-      aside={<Selector etiqueta="Métrica" label="Métrica de la tabla" value={m} onChange={setM} options={METRICAS.map((x) => ({ value: x.k, label: x.l }))} />}
+      aside={<Selector etiqueta="Métrica" label="Métrica de la tabla" value={m} onChange={setM} options={metricas.map((x) => ({ value: x.k, label: x.l }))} />}
     >
       <div className="overflow-x-auto">
         <table className="num w-full border-separate border-spacing-[2px] whitespace-nowrap text-caption">
@@ -235,7 +252,8 @@ function EdificioNivel() {
         </table>
       </div>
       <p className="mt-2 text-caption text-ink-tertiary">
-        {m === 'ppp' ? 'Cada celda es la x de 1 persona : x puestos; más intenso = más personas por puesto.' : 'Más intenso = valor más alto.'} Clic en una celda: filtra ese nivel y abre su planta.
+        {m === 'ppp' ? 'Cada celda es la x de 1 persona : x puestos; más intenso = más personas por puesto.' : 'Más intenso = valor más alto.'}
+        {m === 'util' || m === 'dutil' ? ' El área útil es por nivel completo: con filtros que parten un nivel, «—».' : ''} Clic en una celda: filtra ese nivel y abre su planta.
       </p>
     </Section>
   )

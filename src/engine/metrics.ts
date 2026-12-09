@@ -3,6 +3,7 @@ import { fmt, pct, ratio } from './format.ts'
 import { esEquipo, nivelDePersona } from './prepare.ts'
 import type { Params } from './params.ts'
 import type { Person, Space } from './types.ts'
+import { densidadUtil, type AreaUtilLigada, type DensidadUtil } from './areaUtil.ts'
 
 export type Estado = 'good' | 'warn' | 'crit'
 
@@ -51,6 +52,14 @@ export interface Agregados {
   espacios: number
   completos: number
   edificios: number
+  /** Densidad con área útil (si la carpeta trae el Excel): ver engine/areaUtil.ts. */
+  densUtil: (DensidadUtil & { fuente: string }) | null
+}
+
+/** El área útil ligada y todos los espacios del modelo (para saber si un nivel visible está completo). */
+export interface EntradaUtil {
+  ligada: AreaUtilLigada
+  todos: Space[]
 }
 
 /** Los niveles («edificio|nivel») con algún espacio visible, cada uno con el primero de sus espacios visibles. */
@@ -101,7 +110,7 @@ export const textoFueraDelModelo = (n: number): string =>
 /** Etiqueta de las personas sin grupo (su sub-rama no está entre las fuentes). */
 export const SIN_GRUPO = 'Sin grupo'
 
-export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Set<string>): Agregados {
+export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Set<string>, util?: EntradaUtil | null): Agregados {
   const ws = new Set(p.catWorkspace)
   const col = new Set(p.catColaboracion)
   const dt = new Set(p.catDensidadTotal)
@@ -171,10 +180,38 @@ export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Se
     espacios: vis.length,
     completos: vis.filter((s) => s.validacion === 'Completo').length,
     edificios: new Set(vis.map((s) => s.edificio)).size,
+    densUtil: util ? { ...densidadUtil(vis, util.todos, util.ligada.porNivel), fuente: util.ligada.fuente } : null,
   }
 }
 
 const refs = (r: { nombre: string; valor: number }[], f: (v: number) => string) => r.map((x) => `${x.nombre} ${f(x.valor)}`).join(' · ')
+
+/**
+ * Densidad = m² de área útil ÷ puestos (la del cliente). El área útil es por nivel completo: con un filtro que parte un
+ * nivel (categoría, equipo, búsqueda, un espacio elegido) no se puede repartir y la cifra queda en «—». Los puestos de
+ * niveles sin área útil no entran al divisor y se dicen.
+ */
+function kpiDensidadUtil(d: DensidadUtil & { fuente: string }, puestosVista: number, p: Params): Kpi {
+  const v = !d.parcial && d.puestos ? d.areaUtil / d.puestos : null
+  const fuera = d.puestosSinUtil
+    ? ` · ${fmt(d.puestosSinUtil)} ${d.puestosSinUtil === 1 ? 'puesto' : 'puestos'} sin área útil fuera`
+    : ''
+  const sinUtil = d.nivelesSinUtil.length ? ` · niveles con puestos sin área útil: ${d.nivelesSinUtil.map((k) => k.replace('|', ' ')).join(', ')}` : ''
+  return {
+    id: 'densTotal',
+    label: 'Densidad',
+    value: v,
+    display: v === null ? '—' : fmt(v, 1),
+    unit: 'm²/puesto',
+    sub: d.parcial
+      ? 'área útil por nivel: filtra solo por edificio o nivel'
+      : `área útil ÷ puestos${fuera} · ref. ${refs(p.refDensidad, (x) => fmt(x))}`,
+    formula: `m² de área útil de los niveles visibles ÷ puestos de esos niveles (área útil: ${d.fuente}, por edificio y nivel)`,
+    sustitucion: d.parcial
+      ? `El área útil no se reparte dentro de un nivel: la vista tiene niveles incompletos (${fmt(puestosVista)} puestos visibles).`
+      : `${fmt(d.areaUtil, 0)} m² ÷ ${fmt(d.puestos)} = ${v === null ? '—' : fmt(v, 2)} m²/puesto${sinUtil}`,
+  }
+}
 
 /** Estado de persona : puesto (personas por puesto = pInd / puestos). */
 export function estadoPpp(pInd: number, puestos: number, p: Params): { estado?: Estado; texto: string } {
@@ -226,7 +263,7 @@ export function kpis(a: Agregados, p: Params, fueraDelModelo = 0): Record<string
       formula: `Área de workspace (${list(p.catWorkspace)}) ÷ puestos`,
       sustitucion: `${fmt(a.areaWorkspace, 0)} m² ÷ ${fmt(PU)} = ${PU ? fmt(a.areaWorkspace / PU, 2) : '—'} m²/puesto`,
     },
-    {
+    a.densUtil ? kpiDensidadUtil(a.densUtil, PU, p) : {
       id: 'densTotal',
       label: 'Densidad total',
       value: PU ? a.areaDensidadTotal / PU : null,
@@ -437,11 +474,17 @@ export interface Celda {
   capColab: number
   flotantes: number
   sobrecupos: number
+  /** m² de área útil (null: sin área útil en la carpeta o en ese nivel). */
+  util: number | null
+  /** Puestos de los niveles con área útil (el divisor de útil/puesto). */
+  puestosUtil: number
+  /** Algún nivel de la celda está incompleto en la vista: el área útil no se reparte. */
+  parcial: boolean
 }
 
-export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?: Set<string>) {
+export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?: Set<string>, util?: EntradaUtil | null) {
   const col = new Set(p.catColaboracion)
-  const nueva = (): Celda => ({ area: 0, espacios: 0, puestos: 0, personas: 0, pInd: 0, capColab: 0, flotantes: 0, sobrecupos: 0 })
+  const nueva = (): Celda => ({ area: 0, espacios: 0, puestos: 0, personas: 0, pInd: 0, capColab: 0, flotantes: 0, sobrecupos: 0, util: null, puestosUtil: 0, parcial: false })
   const G = new Map<string, Celda>()
   const T = new Map<string, Celda>()
   const niveles = new Map<string, number>()
@@ -469,6 +512,20 @@ export function edificioNivel(vis: Space[], people: Person[], p: Params, grupos?
       c.personas++
       if (x.flotante) c.flotantes++
       c.pInd++
+    }
+  }
+  if (util) {
+    const enModelo = new Map<string, number>()
+    for (const s of util.todos) enModelo.set(s.nivelClave, (enModelo.get(s.nivelClave) ?? 0) + 1)
+    for (const [k, c] of G) {
+      const t = T.get(k.slice(0, k.lastIndexOf('|')))!
+      if (c.espacios < (enModelo.get(k) ?? 0)) c.parcial = t.parcial = true
+      const u = util.ligada.porNivel.get(k)
+      if (u === undefined) continue
+      c.util = u
+      c.puestosUtil = c.puestos
+      t.util = (t.util ?? 0) + u
+      t.puestosUtil += c.puestos
     }
   }
   return { G, T, niveles }

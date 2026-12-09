@@ -3,11 +3,14 @@
 import { NIVELES, ETIQUETA_NIVEL, ORDEN_NIVELES, type Correccion, type Params } from './params.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from './geometry.ts'
 import type { Building, Dataset, Person, RawSpace, Space } from './types.ts'
+import { ligarAreaUtil, type AreaUtilLigada } from './areaUtil.ts'
 
 export interface Prepared {
   spaces: Space[]
   people: Person[]
   buildings: Building[]
+  /** Área útil ligada a los niveles del modelo; null si la carpeta no la trae. */
+  areaUtil: AreaUtilLigada | null
 }
 
 const ESPECIAL = new Set(['Por validar', 'No aplica', 'Compartido', ''])
@@ -228,7 +231,8 @@ export function prepare(d: Dataset, p: Params): Prepared {
     s.gruposNivel = [...(gruposNivel.get(s.nivelClave) ?? [])].sort((a, b) => a.localeCompare(b, 'es'))
   }
 
-  return { spaces, people, buildings: buildingsOf(d, spaces) }
+  const areaUtil = d.areaUtil ? ligarAreaUtil(d.areaUtil.fuente, d.areaUtil.filas, spaces) : null
+  return { spaces, people, buildings: buildingsOf(d, spaces), areaUtil }
 }
 
 /**

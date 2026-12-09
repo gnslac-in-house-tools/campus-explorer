@@ -1,6 +1,7 @@
 // Arma el Dataset a partir de los archivos de la carpeta: modelo (.3dm), bases de edificios (.dwg/.dxf) y, si
 // están, plantas.json y contexto.json. Las tablas de Excel no pasan por aquí: van por las madres del proyecto.
 import type { Dataset, Outline, RawSpace } from '../engine/types.ts'
+import type { FilaAreaUtil } from '../engine/areaUtil.ts'
 import { fnv1a } from '../engine/datos/tabla.ts'
 import { aOrigenLocal, read3dm } from './read3dm.ts'
 import { contornosLocales, readBases } from './readDrawing.ts'
@@ -16,6 +17,8 @@ export interface Partes {
   plantas?: ArchivoPlantas
   /** Plano de conjunto simplificado (scripts/plantas/contexto.ts), de contexto.json en la carpeta. */
   contexto?: ArchivoContexto
+  /** Área útil por edificio y nivel, del Excel de la carpeta que la trae (engine/areaUtil.ts). */
+  areaUtil?: { nombre: string; filas: FilaAreaUtil[] }
 }
 
 export async function leerParte(f: Fuente, nombre: string, bytes: ArrayBuffer): Promise<Partes> {
@@ -59,6 +62,7 @@ export function dataset(p: Partes): Dataset | null {
     origin,
     fuentes: { modelo: p.modelo.nombre, bases: p.bases?.nombre },
     avisos,
+    areaUtil: p.areaUtil ? { fuente: p.areaUtil.nombre, filas: p.areaUtil.filas } : null,
   }
 }
 

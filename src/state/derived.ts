@@ -98,16 +98,17 @@ export function useComputeVista() {
     const vis = pr.spaces.filter((s) => pasa(s, filtros, q, soloVer) && (!color || leyenda!.includes(color(s))))
     const visibles = new Set(vis.map((s) => s.i))
     const grupos = filtros.grupo.length ? new Set(filtros.grupo) : undefined
-    const ag = agregados(vis, pr.people, params, grupos)
+    const util = pr.areaUtil ? { ligada: pr.areaUtil, todos: pr.spaces } : null
+    const ag = agregados(vis, pr.people, params, grupos, util)
     // personas cuyo nivel ya no está en el modelo: no entran a ninguna cifra, pero se dicen
     const fuera = personasFueraDelModelo(pr.spaces, pr.people, grupos)
-    return { pr, vis, visibles, grupos, ag, fuera, kpis: kpis(ag, params, fuera.total) }
+    return { pr, vis, visibles, grupos, util, ag, fuera, kpis: kpis(ag, params, fuera.total) }
   }, [pr, filtros, busqueda, soloVer, params, leyenda, colorBy, vrFoco])
   // la franja sigue a la selección: con un espacio elegido, sus cifras; si no, las de los filtros
   return useMemo(() => {
     if (!base) return null
     const sel = seleccion ? (base.pr.spaces.find((s) => s.guid === seleccion) ?? null) : null
-    const kpisSel = sel ? kpis(agregados([sel], base.pr.people, params, base.grupos), params, base.fuera.total) : null
+    const kpisSel = sel ? kpis(agregados([sel], base.pr.people, params, base.grupos, base.util), params, base.fuera.total) : null
     return { ...base, sel, kpisVista: kpisSel ?? base.kpis }
   }, [base, seleccion, params])
 }
