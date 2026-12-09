@@ -1,6 +1,6 @@
 // Visor 3D (React Three Fiber). Z hacia arriba, como Rhino. Los espacios son una sola malla con colores por vértice;
 // los edificios, su base del DWG extruida en vidrio gris; los contornos sin espacios, una línea de contexto en el piso;
-// y las plantas arquitectónicas (muros, puertas…) como líneas en el piso de cada nivel.
+// y el plano de conjunto en el piso. Las plantas arquitectónicas (DWG de cada edificio) solo van en la planta 2D.
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -10,7 +10,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { edificioFoco, useApp } from '../../state/store.ts'
 import { useLeyendaFiltro, useVista, useVrFoco } from '../../state/derived.ts'
 import { colorResaltado, cssColor, edificioVar, esquema, nombreEdificio } from '../colors.ts'
-import { contornoEspacio, envolvente, extraSep, lineaCerrada, lineasContexto, lineasPlantas, mallaEspacios, zDe } from './geometry3d.ts'
+import { contornoEspacio, envolvente, extraSep, lineaCerrada, lineasContexto, mallaEspacios, zDe } from './geometry3d.ts'
 import { useTema } from '../theme.ts'
 import { useMulti } from '../../state/multiEdificio.ts'
 import type { Building, Space } from '../../engine/types.ts'
@@ -143,10 +143,8 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
   )
   useEffect(() => () => edificios.forEach((x) => (x.g?.solido.dispose(), x.g?.lineas.dispose(), x.ctx?.dispose())), [edificios])
 
-  // plantas arquitectónicas (DWG limpio y alineado) en el piso de cada nivel
-  const plantas = useApp((s) => s.data?.plantas)
-  const plantasGeo = useMemo(() => (plantas?.length ? lineasPlantas(plantas, pr.spaces, sep, focos) : null), [plantas, pr, sep, focos])
-  useEffect(() => () => plantasGeo?.dispose(), [plantasGeo])
+  // las plantas arquitectónicas (DWG) no se dibujan en el 3D (solo en la planta 2D); sirven para encuadrar un edificio
+  const plantas = pr.plantas
 
   // el plano de conjunto (vialidades, banquetas, edificios vecinos…) en el piso, bajo las bases
   const contexto = useApp((s) => s.data?.contexto)
@@ -271,18 +269,13 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
           <lineBasicMaterial color={edge} transparent opacity={atenuar ? 0.1 : 0.28} />
         </lineSegments>
       )}
-      {plantasGeo && (
-        <lineSegments geometry={plantasGeo} raycast={() => null}>
-          <lineBasicMaterial color={ink} transparent opacity={atenuar ? 0.14 : 0.55} />
-        </lineSegments>
-      )}
       {selGeo && (
         <lineSegments geometry={selGeo} renderOrder={5}>
           <lineBasicMaterial color={ink} depthTest={false} />
         </lineSegments>
       )}
       {conEtiquetas && <EtiquetaNivel3D spaces={pr.spaces} people={pr.people} grupos={grupos} dibujado={dibujado} sep={sep} />}
-      <Camara spaces={pr.spaces} visibles={visibles} buildings={pr.buildings} plantas={plantas ?? []} sep={sep} />
+      <Camara spaces={pr.spaces} visibles={visibles} buildings={pr.buildings} plantas={plantas} sep={sep} />
     </>
   )
 }

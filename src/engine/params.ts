@@ -57,6 +57,13 @@ export interface Params {
 
   tipologia: Record<string, string>
   correcciones: Correccion[]
+
+  /** Edificios que cuentan como uno solo en la vista y en las métricas (p. ej. [['5', '6']] → «5 y 6»). */
+  edificiosUnidos: string[][]
+  /** Salas por tamaño (asientos): pequeñas hasta [0], medianas hasta [1], grandes de ahí en adelante. */
+  tamanoSalas: [number, number]
+  /** Grupo de personal de cada valor de «CD Directivo» (color por grupo). Un valor que no está aquí es «Otros». */
+  gruposPorCd: Record<string, string>
 }
 
 export const CATEGORIAS = [
@@ -127,6 +134,10 @@ export const DEFAULTS: Params = {
 
   tipologia: {},
   correcciones: [],
+
+  edificiosUnidos: [],
+  tamanoSalas: [4, 8],
+  gruposPorCd: {},
 }
 
 /** Orden y etiqueta de los niveles por edificio (abajo → arriba). Vacío: todos los niveles usan el orden genérico N1, N2, N3… */
@@ -139,6 +150,18 @@ export const ETIQUETA_NIVEL: Record<string, string> = { NC: 'Nivel −2', NB: 'N
 export const ordenNivel = (n: string) => {
   const i = ORDEN_NIVELES.indexOf(n)
   return i < 0 ? 99 : i
+}
+
+/** Nombre del edificio con los unidos ya juntos («5» y «6» → «5 y 6» con [['5', '6']]); los demás, igual. */
+export function edificioUnido(grupos: string[][]): (e: string) => string {
+  const m = new Map<string, string>()
+  for (const g of grupos) {
+    const l = [...new Set(g.map((x) => x.trim()).filter(Boolean))]
+    if (l.length < 2) continue
+    const nombre = l.join(' y ')
+    for (const e of l) m.set(e, nombre)
+  }
+  return (e) => m.get(e) ?? e
 }
 
 /** Orden natural de los edificios en tablas y filtros: 2 < 10 < A. */

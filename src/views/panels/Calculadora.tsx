@@ -4,6 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useVista } from '../../state/derived.ts'
+import { tokens } from '../../engine/prepare.ts'
 import { useApp } from '../../state/store.ts'
 import { CATEGORIAS, type Referencia } from '../../engine/params.ts'
 import type { ReglaPuesto } from '../../engine/types.ts'
@@ -65,6 +66,7 @@ export function Calculadora() {
           <Categorias />
           <Puestos />
           <Umbrales />
+          <Agrupaciones />
           <Correcciones />
           <ValidacionArea />
         </div>
@@ -333,11 +335,75 @@ function Umbrales() {
         <Numero etiqueta="Holgura desde 1 :" valor={p.holgura} onChange={(v) => setParams((x) => void (x.holgura = v))} />
         <Numero etiqueta="Presión por debajo de 1 :" valor={p.presion} onChange={(v) => setParams((x) => void (x.presion = v))} />
       </div>
+      <div className="mb-4 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+        <Numero etiqueta="Salas pequeñas hasta (asientos)" paso={1} valor={p.tamanoSalas[0]} onChange={(v) => setParams((x) => void (x.tamanoSalas = [Math.round(v), Math.max(Math.round(v), x.tamanoSalas[1])]))} />
+        <Numero etiqueta="Salas medianas hasta (asientos)" paso={1} valor={p.tamanoSalas[1]} onChange={(v) => setParams((x) => void (x.tamanoSalas = [Math.min(x.tamanoSalas[0], Math.round(v)), Math.round(v)]))} />
+      </div>
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         <Refs titulo="Densidad" k="refDensidad" unidad="m²/puesto" />
         <Refs titulo="Colaboración" k="refColaboracion" unidad="asientos por puesto" />
         <Refs titulo="Socialización" k="refSocial" unidad="% del área" />
         <Refs titulo="Asignación" k="refAsignacion" unidad="% asignados" />
+      </div>
+    </Bloque>
+  )
+}
+
+/* ---------------- Edificios unidos y grupos de personal ---------------- */
+
+function Agrupaciones() {
+  const p = useApp((s) => s.params)
+  const setParams = useApp((s) => s.setParams)
+  const { pr } = useVista()
+  // los valores de «CD Directivo» del modelo (cada uno por separado, aunque un espacio traiga varios)
+  const valores = useMemo(() => {
+    const v = new Set<string>()
+    for (const s of pr.spaces) for (const t of tokens(s.cdDirectivo)) if (!['Por validar', 'No aplica', 'Compartido'].includes(t)) v.add(t)
+    return [...v].sort((a, b) => a.localeCompare(b, 'es'))
+  }, [pr])
+  const [unidos, setUnidos] = useState(p.edificiosUnidos.map((g) => g.join(', ')).join('; '))
+  return (
+    <Bloque titulo="Edificios unidos y grupos" nota="Edificios que cuentan como uno solo en la vista y en las métricas, y el grupo de personal de cada CD Directivo (color «Grupo»).">
+      <label className="block text-caption">
+        <span className="mb-1 block">Edificios unidos (separa los grupos con «;», p. ej. «5, 6»)</span>
+        <input
+          value={unidos}
+          onChange={(e) => setUnidos(e.target.value)}
+          onBlur={() =>
+            setParams(
+              (x) =>
+                void (x.edificiosUnidos = unidos
+                  .split(';')
+                  .map((g) => g.split(',').map((e) => e.trim()).filter(Boolean))
+                  .filter((g) => g.length > 1)),
+            )
+          }
+          className="w-full rounded-control border border-separator bg-panel px-2 py-1"
+        />
+      </label>
+      <div className="mt-3 text-caption">
+        <span className="mb-1 block">Grupo de cada CD Directivo (vacío: «Otros»)</span>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+          {valores.map((v) => (
+            <label key={v} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate">{v}</span>
+              <input
+                aria-label={`Grupo de ${v}`}
+                defaultValue={p.gruposPorCd[v] ?? ''}
+                onBlur={(e) => {
+                  const g = e.target.value.trim()
+                  setParams((x) => {
+                    const m = { ...x.gruposPorCd }
+                    if (g) m[v] = g
+                    else delete m[v]
+                    x.gruposPorCd = m
+                  })
+                }}
+                className="w-44 rounded-control border border-separator bg-panel px-2 py-0.5"
+              />
+            </label>
+          ))}
+        </div>
       </div>
     </Bloque>
   )

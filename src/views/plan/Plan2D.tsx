@@ -230,7 +230,7 @@ export function Plan2D() {
         m.set(s.nivel, e)
       }
     // y los que solo tienen planta arquitectónica (el modelo no tiene espacios en ese nivel)
-    for (const p of data?.plantas ?? [])
+    for (const p of pr.plantas)
       if (focos.includes(p.edificio) && !m.has(p.nivel)) {
         const [ord, et] = nivelOrden(p.edificio, p.nivel)
         m.set(p.nivel, { ord, et, n: 0 })
@@ -249,7 +249,7 @@ export function Plan2D() {
   const baseFoco = conEspacios.filter((b) => nombresDe(b).some((n) => focos.includes(n)))
   // la planta arquitectónica del nivel (muros, puertas…) de cada edificio aislado, ya alineada con el modelo
   const trazosPlanta = useMemo(() => {
-    const ps = nivel ? (data?.plantas ?? []).filter((p) => focos.includes(p.edificio) && p.nivel === nivel) : []
+    const ps = nivel ? pr.plantas.filter((p) => focos.includes(p.edificio) && p.nivel === nivel) : []
     return ps.length ? (Object.fromEntries(CAPAS_PLANTA.map((c) => [c, ps.map((p) => segPath(p.capas[c])).join('')])) as Record<CapaPlanta, string>) : null
   }, [data, focos, nivel])
   const delNivel = pr.spaces.filter((s) => focos.includes(s.edificio) && s.nivel === nivel && s.tris.length)
@@ -262,7 +262,7 @@ export function Plan2D() {
     () =>
       focos.map((e) => [
         ...pr.spaces.filter((s) => s.edificio === e).map((s) => s.tris),
-        ...(data?.plantas ?? []).filter((p) => p.edificio === e).flatMap((p) => CAPAS_PLANTA.map((c) => p.capas[c])),
+        ...pr.plantas.filter((p) => p.edificio === e).flatMap((p) => CAPAS_PLANTA.map((c) => p.capas[c])),
         ...pr.buildings.filter((b) => b.outline && nombresDe(b).includes(e) && nombresDe(b).every((n) => focos.includes(n))).map((b) => b.outline!.pts),
       ]),
     [pr, data, focos],

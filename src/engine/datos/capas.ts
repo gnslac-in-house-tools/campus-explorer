@@ -94,12 +94,13 @@ export function espaciosDeLiga(spaces: RawSpace[]): EspacioLiga[] {
  * internas) y encima `Edificio`, `Nivel` e `ID` efectivos (los de `prepare`, los mismos de `Space.nivelClave`: así las
  * personas se cruzan con los espacios por los mismos valores con que se ligaron).
  */
-export function espaciosDeConteo(spaces: Pick<Space, 'guid' | 'id' | 'edificio' | 'nivel'>[], raws: RawSpace[]): EspacioConteo[] {
+export function espaciosDeConteo(spaces: (Pick<Space, 'guid' | 'id' | 'edificio' | 'nivel'> & { edificioModelo?: string })[], raws: RawSpace[]): EspacioConteo[] {
   const attrs = new Map(raws.map((r) => [r.guid, r.attrs]))
   return spaces.map((s) => {
     const props: Record<string, string> = {}
     for (const [k, v] of Object.entries(attrs.get(s.guid) ?? {})) if (!esInterna(k)) props[k] = v
-    return { guid: s.guid, id: s.id, props: { ...props, Edificio: s.edificio, Nivel: s.nivel, ID: s.id } }
+    // el edificio del modelo, no el unido: las personas se ligan por los edificios como vienen
+    return { guid: s.guid, id: s.id, props: { ...props, Edificio: s.edificioModelo ?? s.edificio, Nivel: s.nivel, ID: s.id } }
   })
 }
 

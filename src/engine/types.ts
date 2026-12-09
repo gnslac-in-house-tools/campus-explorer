@@ -80,7 +80,10 @@ export interface Space {
   i: number
   guid: string
   id: string
+  /** Edificio en la vista y en las métricas (con los unidos ya juntos, ver Params.edificiosUnidos). */
   edificio: string
+  /** Edificio tal como lo trae el modelo (antes de unir): con este se ligan las personas por edificio y nivel. */
+  edificioModelo: string
   nivel: string
   nivelOrden: number
   nivelEtiqueta: string

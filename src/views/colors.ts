@@ -1,6 +1,7 @@
 // Colores de datos. El color sigue a la entidad (categoría, vicerrectoría), nunca a su rango ni a los filtros.
 import { CATEGORIAS, ordenEdificios } from '../engine/params.ts'
 import { estadoPpp } from '../engine/metrics.ts'
+import { tokens } from '../engine/prepare.ts'
 import type { Params } from '../engine/params.ts'
 import type { Person, Space } from '../engine/types.ts'
 import type { ColorBy, Resaltado } from '../state/store.ts'
@@ -33,7 +34,7 @@ export function registrarEdificios(nombres: Iterable<string>) {
 /** Color del edificio; uno no registrado es neutro. */
 export const edificioVar = (e: string) => (tonoEdificio.has(e) ? `var(--bld-${tonoEdificio.get(e)})` : 'var(--cat-out)')
 /** «5» → «Edificio 5», «A» → «Edificio A»; cualquier otro nombre se queda igual. */
-export const nombreEdificio = (e: string) => (/^(\d+|[A-Z])$/.test(e) ? `Edificio ${e}` : e)
+export const nombreEdificio = (e: string) => (/^(\d+|[A-Z])( y (\d+|[A-Z]))*$/.test(e) ? `Edificio ${e}` : e)
 
 /** Las 7 vicerrectorías con más personas en el campus completo toman los 7 tonos; el resto es «Otras». */
 export function paletaVicerrectorias(people: Person[]): Map<string, string> {
@@ -136,6 +137,34 @@ export function esquema(colorBy: ColorBy, spaces: Space[], people: Person[], p: 
         { clave: 'comp', etiqueta: 'Varias (compartido)', color: 'var(--ink-tertiary)' },
         { clave: 'pv', etiqueta: 'Por validar', color: 'var(--cat-pv)' },
         { clave: 'na', etiqueta: 'Sin dirección', color: 'var(--fill)' },
+      ],
+    }
+  }
+  if (colorBy === 'grupo') {
+    // el grupo de personal de cada espacio sale de su «CD Directivo» (Params.gruposPorCd); dos grupos: «Mixto».
+    // El grupo con más espacios toma el primer color (como el comparador de equipos, que colorea por tamaño)
+    const OTROS = 'Otros'
+    const clase = (s: Space): string => {
+      const t = tokens(s.cdDirectivo).filter((x) => !ESPECIALES.has(x))
+      if (!t.length) return s.cdDirectivo === 'Por validar' ? 'pv' : 'na'
+      const gs = new Set(t.map((x) => p.gruposPorCd?.[x] ?? OTROS))
+      return gs.size > 1 ? 'mixto' : [...gs][0]
+    }
+    const n = new Map<string, number>()
+    for (const s of spaces) n.set(clase(s), (n.get(clase(s)) ?? 0) + 1)
+    const grupos = [...new Set(Object.values(p.gruposPorCd ?? {}))].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b))
+    const pal = new Map(grupos.map((g, i) => [g, `var(--cat-${(i % 7) + 1})`]))
+    const C: Record<string, string> = { pv: 'var(--cat-pv)', na: 'var(--fill)', mixto: 'var(--ink-tertiary)', [OTROS]: 'var(--cat-out)' }
+    return {
+      color: (s) => pal.get(clase(s)) ?? C[clase(s)] ?? 'var(--cat-out)',
+      titulo: 'Grupo · por CD Directivo del espacio',
+      nota: grupos.length ? undefined : 'Sin grupos: define qué CD Directivo es de cada grupo en los parámetros.',
+      leyenda: [
+        ...[...pal.entries()].map(([g, c]) => ({ clave: g, etiqueta: g, color: c })),
+        { clave: OTROS, etiqueta: 'Otros', color: C[OTROS] },
+        { clave: 'mixto', etiqueta: 'Mixto (varios grupos)', color: C.mixto },
+        { clave: 'pv', etiqueta: 'Por validar', color: C.pv },
+        { clave: 'na', etiqueta: 'Sin grupo (no aplica)', color: C.na },
       ],
     }
   }

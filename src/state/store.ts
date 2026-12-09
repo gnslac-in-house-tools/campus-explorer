@@ -22,7 +22,7 @@ import { guardarVista, vistaGuardada } from './guardado.ts'
 
 export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'escenarios'
 /** personas: las de la capa «Empleados» ubicadas en cada espacio, con el total del nivel en la planta y el 3D. */
-export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'validacion' | 'ppp' | 'personas'
+export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'grupo' | 'validacion' | 'ppp' | 'personas'
 /** dividida: plantas a la izquierda y 3D a la derecha. */
 export type Vista = 'dividida' | '3d' | 'planta'
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */

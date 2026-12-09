@@ -17,6 +17,7 @@ const COLORES: { value: ColorBy; label: string; title?: string }[] = [
   { value: 'edificio', label: 'Edificio' },
   { value: 'vicerrectoria', label: 'Vicerrectoría' },
   { value: 'direccion', label: 'Dirección' },
+  { value: 'grupo', label: 'Grupo', title: 'Grupo de personal del espacio, por su CD Directivo' },
   { value: 'ppp', label: 'Persona : puesto' },
   { value: 'personas', label: 'Personas', title: 'Capa Empleados: personas por espacio y total de cada nivel' },
   { value: 'validacion', label: 'Validación' },

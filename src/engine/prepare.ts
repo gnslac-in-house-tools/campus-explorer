@@ -1,8 +1,9 @@
 // Aplica los parámetros de la calculadora a los datos crudos: correcciones, regla de salas, validación,
 // puestos, capacidad, tipología, niveles y el cruce de personas (capa «Empleados») con espacios. Puro: Dataset + Params → Prepared.
-import { NIVELES, ETIQUETA_NIVEL, ORDEN_NIVELES, type Correccion, type Params } from './params.ts'
+import { NIVELES, ETIQUETA_NIVEL, ORDEN_NIVELES, edificioUnido, type Correccion, type Params } from './params.ts'
 import { pointInPolygon, polygonArea, trisCentroid } from './geometry.ts'
 import type { Building, Dataset, Person, RawSpace, Space } from './types.ts'
+import type { Planta } from '../io/plantas.ts'
 import { ligarAreaUtil, type AreaUtilLigada } from './areaUtil.ts'
 
 export interface Prepared {
@@ -11,6 +12,8 @@ export interface Prepared {
   buildings: Building[]
   /** Área útil ligada a los niveles del modelo; null si la carpeta no la trae. */
   areaUtil: AreaUtilLigada | null
+  /** Plantas arquitectónicas con el edificio de la vista (los unidos ya juntos). */
+  plantas: Planta[]
 }
 
 const ESPECIAL = new Set(['Por validar', 'No aplica', 'Compartido', ''])
@@ -68,6 +71,7 @@ export function prepare(d: Dataset, p: Params): Prepared {
   const correcciones = new Map<string, Correccion>(p.correcciones.filter((c) => c.activa).map((c) => [c.id, c]))
   const llenarNombres = new Set(p.salasLlenarNombres)
   const capNombres = new Set(p.capacidadNombres)
+  const unir = edificioUnido(p.edificiosUnidos ?? [])
 
   // atributos por espacio y conteo de IDs repetidos
   const base = d.spaces.map((r) => {
@@ -120,7 +124,8 @@ export function prepare(d: Dataset, p: Params): Prepared {
     }
 
     const id = a['ID'] ?? ''
-    const edificio = a['Edificio']
+    const edificioModelo = a['Edificio']
+    const edificio = unir(edificioModelo)
     const nivel = a['Nivel']
     const nombre = a['Nombre'] ?? ''
     const categoria = a['Categoría'] ?? ''
@@ -162,6 +167,7 @@ export function prepare(d: Dataset, p: Params): Prepared {
       guid: r.guid,
       id,
       edificio,
+      edificioModelo,
       nivel,
       nivelOrden: ord,
       nivelEtiqueta: etiqueta,
@@ -178,7 +184,7 @@ export function prepare(d: Dataset, p: Params): Prepared {
       validacion: pv ? 'Por validar' : 'Completo',
       motivos,
       notas,
-      tipologia: corr?.tipologia ?? p.tipologia[edificio] ?? 'Sin tipología',
+      tipologia: corr?.tipologia ?? p.tipologia[edificio] ?? p.tipologia[edificioModelo] ?? 'Sin tipología',
       zona,
       cuentaArea,
       area: r.area,
@@ -215,7 +221,7 @@ export function prepare(d: Dataset, p: Params): Prepared {
   const gruposNivel = new Map<string, Set<string>>()
   const people: Person[] = d.people.map((r) => {
     const sp = r.espacios.map((g) => byGuid.get(g)).find((s) => s !== undefined) ?? null
-    return { ...r, sp }
+    return { ...r, edificio: unir(r.edificio), sp }
   })
   for (const per of people) {
     for (const g of new Set(per.espacios)) byGuid.get(g)?.gente.push(per)
@@ -231,8 +237,11 @@ export function prepare(d: Dataset, p: Params): Prepared {
     s.gruposNivel = [...(gruposNivel.get(s.nivelClave) ?? [])].sort((a, b) => a.localeCompare(b, 'es'))
   }
 
-  const areaUtil = d.areaUtil ? ligarAreaUtil(d.areaUtil.fuente, d.areaUtil.filas, spaces) : null
-  return { spaces, people, buildings: buildingsOf(d, spaces), areaUtil }
+  const areaUtil = d.areaUtil
+    ? ligarAreaUtil(d.areaUtil.fuente, d.areaUtil.filas.map((f) => ({ ...f, edificio: unir(f.edificio) })), spaces)
+    : null
+  const plantas = (d.plantas ?? []).map((pl) => (unir(pl.edificio) === pl.edificio ? pl : { ...pl, edificio: unir(pl.edificio) }))
+  return { spaces, people, buildings: buildingsOf(d, spaces), areaUtil, plantas }
 }
 
 /**

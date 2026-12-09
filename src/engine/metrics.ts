@@ -21,6 +21,50 @@ export interface Kpi {
   sustitucion: string
   estado?: Estado
   estadoTexto?: string
+  /** Desglose que se muestra en lugar de una sola cifra (p. ej. salas pequeñas, medianas y grandes). */
+  partes?: ParteKpi[]
+}
+
+export interface ParteKpi {
+  /** «pequeñas»; `corta` para la fila compacta («peq.»). */
+  etiqueta: string
+  corta: string
+  valor: number
+}
+
+/** Conteo de salas por tamaño y de booths por asientos (ver tamanoSalas, salas y booths en Params). */
+export interface ConteoSalas {
+  pequenas: number
+  medianas: number
+  grandes: number
+  /** Salas sin número de asientos (Por validar u otro texto): no entran a ningún tamaño. */
+  salasSinDato: number
+  boothsInd: number
+  boothsDob: number
+  /** Booths con otro número de asientos o sin él. */
+  boothsOtros: number
+}
+
+/** Salas (por asientos: pequeñas, medianas, grandes) y booths (individuales y dobles) de los espacios visibles. */
+export function conteoSalas(vis: Space[], p: Params): ConteoSalas {
+  const salas = new Set(p.salas)
+  const booths = new Set(p.booths)
+  const [chica, mediana] = p.tamanoSalas ?? [4, 8]
+  const c: ConteoSalas = { pequenas: 0, medianas: 0, grandes: 0, salasSinDato: 0, boothsInd: 0, boothsDob: 0, boothsOtros: 0 }
+  for (const s of vis) {
+    if (s.zona || p.catExcluidas.includes(s.categoria)) continue
+    if (booths.has(s.nombre)) {
+      if (s.asientos === 1) c.boothsInd++
+      else if (s.asientos === 2) c.boothsDob++
+      else c.boothsOtros++
+    } else if (salas.has(s.nombre)) {
+      if (s.asientos == null) c.salasSinDato++
+      else if (s.asientos <= chica) c.pequenas++
+      else if (s.asientos <= mediana) c.medianas++
+      else c.grandes++
+    }
+  }
+  return c
 }
 
 export interface Agregados {
@@ -54,6 +98,7 @@ export interface Agregados {
   edificios: number
   /** Densidad con área útil (si el modelo trae la capa «Área útil»): ver engine/areaUtil.ts. */
   densUtil: (DensidadUtil & { fuente: string }) | null
+  salas: ConteoSalas
 }
 
 /** El área útil ligada y todos los espacios del modelo (para saber si un nivel visible está completo). */
@@ -181,6 +226,7 @@ export function agregados(vis: Space[], people: Person[], p: Params, grupos?: Se
     completos: vis.filter((s) => s.validacion === 'Completo').length,
     edificios: new Set(vis.map((s) => s.edificio)).size,
     densUtil: util ? { ...densidadUtil(vis, util.todos, util.ligada.porNivel), fuente: util.ligada.fuente } : null,
+    salas: conteoSalas(vis, p),
   }
 }
 
@@ -336,26 +382,8 @@ export function kpis(a: Agregados, p: Params, fueraDelModelo = 0): Record<string
       formula: 'Personas marcadas Flotante ÷ personas',
       sustitucion: `${fmt(a.flotantes)} ÷ ${fmt(H)} = ${pct(a.flotantes, H, 1)}`,
     },
-    {
-      id: 'sinPersona',
-      label: 'Puestos sin persona',
-      value: a.sinPersona,
-      display: fmt(a.sinPersona),
-      unit: '',
-      sub: `de ${fmt(PU)} puestos · capacidad potencial`,
-      formula: 'Σ por espacio de máx(0, puestos − personas ubicadas en el espacio)',
-      sustitucion: `Σ = ${fmt(a.sinPersona)} puestos`,
-    },
-    {
-      id: 'sobrecupos',
-      label: 'Sobrecupos',
-      value: a.sobrecupos.length,
-      display: fmt(a.sobrecupos.length),
-      unit: 'espacios',
-      sub: 'personas ubicadas en el espacio · comparten o se turnan',
-      formula: 'Espacios donde las personas ubicadas en el espacio (granulares) superan los puestos (hallazgo, no error)',
-      sustitucion: `${fmt(a.sobrecupos.length)} espacios`,
-    },
+    kpiSalas(a.salas, p),
+    kpiBooths(a.salas, p),
     {
       id: 'verificados',
       label: 'Datos verificados',
@@ -370,10 +398,48 @@ export function kpis(a: Agregados, p: Params, fueraDelModelo = 0): Record<string
   return Object.fromEntries(k.map((x) => [x.id, x]))
 }
 
+function kpiSalas(c: ConteoSalas, p: Params): Kpi {
+  const [chica, mediana] = p.tamanoSalas ?? [4, 8]
+  const total = c.pequenas + c.medianas + c.grandes
+  return {
+    id: 'salas',
+    label: 'Salas de colaboración',
+    value: total,
+    display: fmt(total),
+    unit: 'salas',
+    partes: [
+      { etiqueta: 'pequeñas', corta: 'peq.', valor: c.pequenas },
+      { etiqueta: 'medianas', corta: 'med.', valor: c.medianas },
+      { etiqueta: 'grandes', corta: 'gde.', valor: c.grandes },
+    ],
+    sub: `pequeñas ≤ ${chica} · medianas ${chica + 1}–${mediana} · grandes ${mediana + 1}+ asientos${c.salasSinDato ? ` · ${c.salasSinDato} sin asientos` : ''}`,
+    formula: `Espacios visibles que son sala (${p.salas.join(', ')}), por número de asientos: pequeña hasta ${chica}, mediana de ${chica + 1} a ${mediana}, grande de ${mediana + 1} en adelante`,
+    sustitucion: `${fmt(c.pequenas)} pequeñas + ${fmt(c.medianas)} medianas + ${fmt(c.grandes)} grandes = ${fmt(total)} salas${c.salasSinDato ? ` · ${fmt(c.salasSinDato)} con asientos por validar (no entran)` : ''}`,
+  }
+}
+
+function kpiBooths(c: ConteoSalas, p: Params): Kpi {
+  const total = c.boothsInd + c.boothsDob
+  return {
+    id: 'booths',
+    label: 'Booths de enfoque',
+    value: total,
+    display: fmt(total),
+    unit: 'booths',
+    partes: [
+      { etiqueta: 'individuales', corta: 'ind.', valor: c.boothsInd },
+      { etiqueta: 'dobles', corta: 'dob.', valor: c.boothsDob },
+    ],
+    sub: `individual = 1 asiento · doble = 2${c.boothsOtros ? ` · ${c.boothsOtros} con otro número` : ''}`,
+    formula: `Espacios visibles que son booth (${p.booths.join(', ')}), sin importar su categoría: individual con 1 asiento, doble con 2`,
+    sustitucion: `${fmt(c.boothsInd)} individuales + ${fmt(c.boothsDob)} dobles = ${fmt(total)} booths${c.boothsOtros ? ` · ${fmt(c.boothsOtros)} con otro número de asientos (no entran)` : ''}`,
+  }
+}
+
 /** Fila del modelo (espacios, puestos y su dato) */
 export const KPIS_PRINCIPALES = ['m2', 'puestos', 'densPuesto', 'densTotal', 'colab', 'social', 'verificados']
 /** Fila de colaboradores (personas) */
-export const KPIS_SECUNDARIOS = ['personas', 'ppp', 'asig', 'flot', 'sinPersona', 'sobrecupos']
+export const KPIS_SECUNDARIOS = ['personas', 'ppp', 'asig', 'flot', 'salas', 'booths']
 
 /* ---------------- Comparador de equipos (vicerrectoría o dirección) ---------------- */
 

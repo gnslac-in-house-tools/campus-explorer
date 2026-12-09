@@ -1,6 +1,6 @@
 // Franja de KPIs en dos filas: la del modelo (m², puestos, densidades, colaboración, socialización y datos
 // verificados, con su barra de avance en amarillo) y, en gris, la de colaboradores (personas, persona : puesto, asignación, %
-// flotantes, puestos sin persona y sobrecupos), compacta (una línea) por omisión y que la flechita junto a «Colaboradores» expande.
+// flotantes) con el conteo de salas y booths, compacta (una línea) por omisión y que la flechita junto a «Colaboradores» expande.
 // Las cifras siguen a la selección (un espacio) o, sin ella, a los filtros. Al pasar el puntero (o al dar clic, en
 // pantallas táctiles) sobre una cifra se abre un panel con de dónde sale: su fórmula y la cuenta. Se cierra al alejarse.
 import { useEffect, useRef, useState } from 'react'
@@ -75,8 +75,20 @@ function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acen
     return (
       <div {...props} aria-describedby={abierta ? `info-${k.id}` : undefined} className="flex min-w-0 cursor-help items-baseline gap-1.5 rounded-control bg-panel-sunken px-3 py-1.5 text-left hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1">
         <span className="eyebrow min-w-0 truncate lg:shrink-0 lg:overflow-visible">{k.label}</span>
-        <span className="num ml-auto whitespace-nowrap text-label font-semibold lg:ml-0">{k.display}</span>
-        {k.unit && <span className="hidden truncate text-caption text-ink-secondary xl:inline">{k.unit}</span>}
+        {k.partes ? (
+          <span className="num ml-auto flex items-baseline gap-2 whitespace-nowrap lg:ml-0">
+            {k.partes.map((x) => (
+              <span key={x.etiqueta} title={`${x.valor} ${x.etiqueta}`}>
+                <span className="text-label font-semibold">{x.valor}</span> <span className="text-caption text-ink-secondary">{x.corta}</span>
+              </span>
+            ))}
+          </span>
+        ) : (
+          <>
+            <span className="num ml-auto whitespace-nowrap text-label font-semibold lg:ml-0">{k.display}</span>
+            {k.unit && <span className="hidden truncate text-caption text-ink-secondary xl:inline">{k.unit}</span>}
+          </>
+        )}
         {info}
       </div>
     )
@@ -87,10 +99,21 @@ function Celda({ k, grande, acento, compacta }: { k: Kpi; grande?: boolean; acen
       className="group relative flex min-w-0 cursor-help flex-col items-start gap-0.5 rounded-control bg-panel px-3 py-2.5 text-left hover:bg-hover sm:px-4 lg:min-w-[9.5rem] lg:flex-1"
     >
       <span className="eyebrow">{k.label}</span>
-      <span className={`num flex items-baseline gap-1.5 ${grande ? 'text-hero' : 'text-title'}`}>
-        <span>{k.display}</span>
-        {k.unit && <span className="text-[0.45em] font-medium tracking-normal text-ink-secondary">{k.unit}</span>}
-      </span>
+      {k.partes ? (
+        <span className="num flex items-baseline gap-3 text-title">
+          {k.partes.map((x) => (
+            <span key={x.etiqueta} className="flex items-baseline gap-1">
+              <span>{x.valor}</span>
+              <span className="text-[0.45em] font-medium tracking-normal text-ink-secondary">{x.etiqueta}</span>
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className={`num flex items-baseline gap-1.5 ${grande ? 'text-hero' : 'text-title'}`}>
+          <span>{k.display}</span>
+          {k.unit && <span className="text-[0.45em] font-medium tracking-normal text-ink-secondary">{k.unit}</span>}
+        </span>
+      )}
       {avance != null && (
         // el amarillo solo en la barra: el dato verificado es la confianza de todo lo demás
         <span aria-hidden className="my-0.5 h-[3px] w-full overflow-hidden rounded-pill bg-separator">
