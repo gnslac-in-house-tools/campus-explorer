@@ -84,15 +84,10 @@ const redondear = <T>(v: T): T => JSON.parse(JSON.stringify(v, (_k, x) => (typeo
 
 const nombres = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
 const cl = clasificar(nombres)
-const elegidos = [cl.proyecto, cl.plantas, cl.contexto, ...cl.modelos, ...cl.excels, cl.areaUtil, ...cl.bases].filter((x): x is string => !!x)
+const elegidos = [cl.proyecto, cl.plantas, cl.contexto, ...cl.modelos, ...cl.excels, ...cl.bases].filter((x): x is string => !!x)
 const cabecera: CabeceraPaquete = { nombre: path.basename(path.resolve(raiz)), archivos: [], modelos: {} }
 const datos: Uint8Array[] = []
 for (const nombre of elegidos) {
-  // si todos los modelos traen la capa «Área útil», el Excel de área útil sobra (la app no lo usaría)
-  if (nombre === cl.areaUtil && cl.modelos.every((m) => cabecera.modelos[m]?.areaUtil?.length)) {
-    console.log(`  ${nombre}: fuera (el área útil sale de la capa del modelo)`)
-    continue
-  }
   const b = fs.readFileSync(path.join(raiz, nombre))
   let d: Uint8Array = b
   if (cl.modelos.includes(nombre)) {

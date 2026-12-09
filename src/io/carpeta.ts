@@ -1,6 +1,5 @@
 // La carpeta de datos del usuario: una abstracción mínima para poder probar sin navegador.
 // La implementación real (showDirectoryPicker) vive aparte; aquí solo el contrato y la clasificación.
-import { esArchivoAreaUtil } from '../engine/areaUtil.ts'
 
 export interface ArchivoCarpeta {
   nombre: string
@@ -48,15 +47,13 @@ export interface Clasificados {
   contexto: string | null
   bases: string[]
   proyecto: string | null
-  /** El Excel de área útil por edificio y nivel (por su nombre: ver esArchivoAreaUtil); no es una tabla madre. */
-  areaUtil: string | null
 }
 
 export const ARCHIVO_PROYECTO = 'campus-explorer.proyecto.json'
 
 /** Clasifica los nombres de archivo por extensión. Ignora los temporales de Excel (~$*.xlsx). */
 export function clasificar(nombres: string[]): Clasificados {
-  const r: Clasificados = { modelos: [], excels: [], plantas: null, contexto: null, bases: [], proyecto: null, areaUtil: null }
+  const r: Clasificados = { modelos: [], excels: [], plantas: null, contexto: null, bases: [], proyecto: null }
   for (const nombre of nombres) {
     const n = nombre.toLowerCase()
     if (n.startsWith('~$')) continue
@@ -64,7 +61,6 @@ export function clasificar(nombres: string[]): Clasificados {
     else if (n === 'plantas.json') r.plantas = nombre
     else if (n === 'contexto.json') r.contexto = nombre
     else if (n.endsWith('.3dm')) r.modelos.push(nombre)
-    else if (esArchivoAreaUtil(nombre) && !r.areaUtil) r.areaUtil = nombre
     else if (n.endsWith('.xlsx')) r.excels.push(nombre)
     else if (n.endsWith('.dxf') || n.endsWith('.dwg')) r.bases.push(nombre)
   }

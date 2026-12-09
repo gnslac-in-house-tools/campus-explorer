@@ -52,7 +52,7 @@ export interface Agregados {
   espacios: number
   completos: number
   edificios: number
-  /** Densidad con área útil (si la carpeta trae el Excel): ver engine/areaUtil.ts. */
+  /** Densidad con área útil (si el modelo trae la capa «Área útil»): ver engine/areaUtil.ts. */
   densUtil: (DensidadUtil & { fuente: string }) | null
 }
 

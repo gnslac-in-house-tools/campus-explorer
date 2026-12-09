@@ -69,7 +69,7 @@ export interface Dataset {
   origin: [number, number]
   fuentes: { modelo?: string; bases?: string }
   avisos: string[]
-  /** Área útil por edificio y nivel (un Excel de la carpeta, ver engine/areaUtil.ts); sin él, null o ausente. */
+  /** Área útil por edificio y nivel (capa «Área útil» del modelo, ver engine/areaUtil.ts); sin ella, null o ausente. */
   areaUtil?: { fuente: string; filas: FilaAreaUtil[] } | null
 }
 

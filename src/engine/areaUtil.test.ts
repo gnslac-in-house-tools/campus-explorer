@@ -1,34 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { densidadUtil, esArchivoAreaUtil, esCurvaAreaUtil, filasAreaUtil, ligarAreaUtil, sumarFilas } from './areaUtil.ts'
+import { densidadUtil, esCurvaAreaUtil, ligarAreaUtil, sumarFilas } from './areaUtil.ts'
 
 describe('archivo de área útil', () => {
-  it('se reconoce por el nombre', () => {
-    expect(esArchivoAreaUtil('20261201_Campus_Areas_Area_util.xlsx')).toBe(true)
-    expect(esArchivoAreaUtil('Área útil.xlsx')).toBe(true)
-    expect(esArchivoAreaUtil('area-util.XLSX')).toBe(true)
-    expect(esArchivoAreaUtil('base.xlsx')).toBe(false)
-    expect(esArchivoAreaUtil('area util.json')).toBe(false)
-  })
-
-  it('lee edificio, nivel y área; ignora totales y vacías; suma repetidos', () => {
-    const hoja = [
-      ['Edificio', 'Nivel', 'Cantidad de objetos', 'Área total (m²)'],
-      ['2', 'N1', 1, 36.5],
-      ['4', 'N1', 3, '340.5'],
-      ['4', 'N1', 1, 10],
-      ['', '', '', ''],
-      ['TOTAL GENERAL', '', 5, 387],
-    ]
-    expect(filasAreaUtil(hoja)).toEqual([
-      { edificio: '2', nivel: 'N1', area: 36.5 },
-      { edificio: '4', nivel: 'N1', area: 350.5 },
-    ])
-  })
-
-  it('sin encabezados de edificio, nivel y área: null', () => {
-    expect(filasAreaUtil([['ID', 'Nombre'], ['a', 'b']])).toBeNull()
-  })
-
   it('liga con los niveles del modelo normalizando nombres', () => {
     const r = ligarAreaUtil(
       'x.xlsx',

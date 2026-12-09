@@ -1,5 +1,5 @@
-// Área útil por edificio y nivel (las curvas de la capa «Área útil» del .3dm o, si el modelo no las trae, un Excel en la
-// carpeta con el resumen por nivel) y la densidad que la usa: m² de área útil ÷ puestos. El área útil solo existe por nivel completo: no se reparte por
+// Área útil por edificio y nivel (siempre del modelo: las curvas de la capa «Área útil» del .3dm) y la densidad que la
+// usa: m² de área útil ÷ puestos. El área útil solo existe por nivel completo: no se reparte por
 // categoría ni por equipo. Motor puro.
 import { proponerNormalizacion } from './datos/normalizar.ts'
 
@@ -10,10 +10,6 @@ export interface FilaAreaUtil {
 }
 
 const plegar = (s: string): string => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
-
-/** ¿El nombre de archivo es el del área útil? («…Area_util.xlsx», «área útil.xlsx», «area-util.xlsx»). */
-export const esArchivoAreaUtil = (nombre: string): boolean =>
-  /\.xlsx$/i.test(nombre) && /area[\s_-]*util/.test(plegar(nombre))
 
 /**
  * ¿Es una curva de área útil? Por su User Text «Tipo» = «Área útil» o por su capa (la capa o la última parte de su ruta).
@@ -34,42 +30,6 @@ export function sumarFilas(filas: FilaAreaUtil[]): FilaAreaUtil[] {
     else suma.set(k, { ...f })
   }
   return [...suma.values()]
-}
-
-/** La hoja preferida si el libro la trae; si no, la primera cuyos encabezados sirvan (ver `filasAreaUtil`). */
-export const HOJA_AREA_UTIL = 'Resumen por nivel'
-
-const numero = (v: unknown): number | null => {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null
-  const t = String(v ?? '').trim().replace(/,/g, '')
-  if (!/^-?\d+(\.\d+)?$/.test(t)) return null
-  return parseFloat(t)
-}
-
-/**
- * Filas de una hoja (la primera fila con «Edificio» y «Nivel» son los encabezados; el área es la primera columna cuyo
- * encabezado dice «área»). Las filas de total («TOTAL GENERAL») y las vacías no cuentan; un mismo edificio y nivel
- * repetido se suma. null si la hoja no tiene esos encabezados.
- */
-export function filasAreaUtil(hoja: unknown[][]): FilaAreaUtil[] | null {
-  const i = hoja.findIndex((f) => {
-    const h = f.map((c) => plegar(String(c ?? '')))
-    return h.includes('edificio') && h.includes('nivel') && h.some((x) => x.startsWith('area'))
-  })
-  if (i < 0) return null
-  const h = hoja[i].map((c) => plegar(String(c ?? '')))
-  const cE = h.indexOf('edificio')
-  const cN = h.indexOf('nivel')
-  const cA = h.findIndex((x) => x.startsWith('area'))
-  const filas: FilaAreaUtil[] = []
-  for (const f of hoja.slice(i + 1)) {
-    const edificio = String(f[cE] ?? '').trim()
-    const nivel = String(f[cN] ?? '').trim()
-    const area = numero(f[cA])
-    if (!edificio || !nivel || area === null || plegar(edificio).startsWith('total')) continue
-    filas.push({ edificio, nivel, area })
-  }
-  return sumarFilas(filas)
 }
 
 export interface AreaUtilLigada {

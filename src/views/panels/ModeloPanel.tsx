@@ -174,7 +174,7 @@ const METRICAS: { k: string; l: string; v: (c: Celda) => number | null; t: (c: C
   { k: 'flot', l: '% flot.', v: (c) => (c.personas ? (100 * c.flotantes) / c.personas : null), t: (c) => (c.personas ? `${fmt((100 * c.flotantes) / c.personas)}%` : '—') },
 ]
 
-/** Solo si la carpeta trae el Excel de área útil (es por nivel completo: en un nivel partido por un filtro, «—»). */
+/** Solo si el modelo trae la capa «Área útil» (es por nivel completo: en un nivel partido por un filtro, «—»). */
 const utilDe = (c: Celda) => (c.parcial ? null : c.util)
 const METRICAS_UTIL: typeof METRICAS = [
   { k: 'util', l: 'Área útil', v: utilDe, t: (c) => (utilDe(c) == null ? '—' : fmt(utilDe(c)!)) },

@@ -2,7 +2,6 @@
 // archivo de proyecto), filtros, selección y vista.
 import { create } from 'zustand'
 import { DEFAULTS, PARAMS_RETIRADOS, cloneParams, type Params } from '../engine/params.ts'
-import { leerAreaUtil } from '../io/areaUtil.ts'
 import { dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../io/load.ts'
 import { clasificar, type Carpeta, type Clasificados } from '../io/carpeta.ts'
 import { readBases } from '../io/readDrawing.ts'
@@ -415,18 +414,10 @@ export const useApp = create<State>((set, get) => {
             avisos.push(`${cl.contexto}: ${mensaje(e)}`)
           }
         }
-        // el área útil sale de la capa «Área útil» del modelo; el Excel solo si el modelo no la trae
-        let areaUtil: Partes['areaUtil']
-        if (modelo.areaUtil?.length) {
-          areaUtil = { nombre: `${elegidos.modelo}, capa «Área útil»`, filas: modelo.areaUtil }
-          if (cl.areaUtil) avisos.push(`${cl.areaUtil}: no se usó; el área útil sale de la capa «Área útil» del modelo`)
-        } else if (cl.areaUtil) {
-          try {
-            areaUtil = { nombre: cl.areaUtil, filas: leerAreaUtil(await c.leer(cl.areaUtil)) }
-          } catch (e) {
-            avisos.push(`${cl.areaUtil}: ${mensaje(e)}`)
-          }
-        }
+        // el área útil sale siempre del modelo (capa «Área útil»)
+        const areaUtil: Partes['areaUtil'] = modelo.areaUtil?.length
+          ? { nombre: `${elegidos.modelo}, capa «Área útil»`, filas: modelo.areaUtil }
+          : undefined
         if (gen !== generacion) return
         // las madres que salen del User Text del modelo (sin archivo): su tabla se arma con el modelo recién leído
         const internas = useProyecto.getState().h.presente.madres.filter((m) => m.archivo === MADRE_MODELO)

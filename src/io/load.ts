@@ -17,7 +17,7 @@ export interface Partes {
   plantas?: ArchivoPlantas
   /** Plano de conjunto simplificado (scripts/plantas/contexto.ts), de contexto.json en la carpeta. */
   contexto?: ArchivoContexto
-  /** Área útil por edificio y nivel: de la capa «Área útil» del modelo o, si no la trae, del Excel de la carpeta (engine/areaUtil.ts). */
+  /** Área útil por edificio y nivel: de la capa «Área útil» del modelo (engine/areaUtil.ts). */
   areaUtil?: { nombre: string; filas: FilaAreaUtil[] }
 }
 
