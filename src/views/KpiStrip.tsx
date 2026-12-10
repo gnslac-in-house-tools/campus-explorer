@@ -173,7 +173,7 @@ function Alcance() {
         <button
           onClick={quitar}
           aria-label={sel ? 'Quitar la selección' : 'Quitar los filtros'}
-          title={sel ? 'Quitar la selección (Esc)' : 'Quitar los filtros'}
+          title={sel ? 'Quitar la selección (Esc)' : 'Quitar los filtros (Esc)'}
           className="pressable grid h-[24px] w-[24px] shrink-0 place-items-center rounded-pill text-ink-secondary hover:bg-hover hover:text-ink"
         >
           <Icon name="close" size={12} />

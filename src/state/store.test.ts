@@ -179,3 +179,21 @@ describe('filtro «grupo»', () => {
     expect(pasa(sp([]), f, '', false, 'grupo')).toBe(true)
   })
 })
+
+describe('alInicio (Esc)', () => {
+  it('quita filtros, búsqueda, leyenda y el edificio de la planta: regresa a todo el campus', () => {
+    const s = useApp.getState()
+    s.set({
+      filtros: { ...s.filtros, categoria: ['Trabajo individual'], tipo: ['Trabajo individual|Oficina individual'], edificio: ['A'] },
+      busqueda: 'sala',
+      leyendaFiltro: { colorBy: 'categoria', colores: ['#000'] },
+      planta: { edificio: 'A', nivel: 'N1' },
+    })
+    useApp.getState().alInicio()
+    const d = useApp.getState()
+    expect(Object.values(d.filtros).every((v) => v.length === 0)).toBe(true)
+    expect(d.busqueda).toBe('')
+    expect(d.leyendaFiltro).toBeNull()
+    expect(d.planta).toEqual({ edificio: null, nivel: null })
+  })
+})

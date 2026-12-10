@@ -61,7 +61,9 @@ export function App() {
       if (s.panelCarpeta) s.set({ panelCarpeta: false })
       else if (s.datos) s.set({ datos: false })
       else if (s.calculadora) s.set({ calculadora: false })
-      else s.set({ seleccion: null })
+      else if (s.seleccion) s.set({ seleccion: null })
+      // nada abierto ni elegido: de regreso al inicio (todo el campus). Lo que se escribe en un campo no cuenta.
+      else if (!enCampoTexto()) s.alInicio()
     }
     // Deshacer / rehacer del proyecto: Ctrl+Z (Cmd+Z en Mac), Ctrl+Y o Ctrl+Shift+Z. No se meten con el texto
     // que se está escribiendo, ni con el asistente abierto (que maneja su propio Ctrl+Z).

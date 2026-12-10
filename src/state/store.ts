@@ -213,6 +213,8 @@ interface State {
   /** Aísla esos edificios (Shift + clic, ver multiEdificio.ts): con uno solo es como enfocar; sin ninguno, el conjunto. */
   aislar: (edificios: string[]) => void
   limpiarFiltros: () => void
+  /** Esc sin nada abierto ni elegido: de regreso a todo el campus (sin filtros, búsqueda ni edificio en la planta). */
+  alInicio: () => void
   set: (s: Partial<State>) => void
 }
 
@@ -497,6 +499,9 @@ export const useApp = create<State>((set, get) => {
     },
     limpiarFiltros() {
       set({ filtros: FILTROS_VACIOS, busqueda: '', leyendaFiltro: null })
+    },
+    alInicio() {
+      set({ filtros: FILTROS_VACIOS, busqueda: '', leyendaFiltro: null, planta: { edificio: null, nivel: null } })
     },
     set: (s) => set(s),
   }
