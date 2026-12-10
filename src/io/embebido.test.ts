@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abrirPaquete, armarPaquete } from './embebido.ts'
+import { abrirPaquete, armarPaquete, excelsAHornear } from './embebido.ts'
 
 describe('paquete de la carpeta embebida', () => {
   it('devuelve los mismos archivos, en orden, y los modelos ya leídos', () => {
@@ -17,5 +17,15 @@ describe('paquete de la carpeta embebida', () => {
     expect(new TextDecoder().decode(archivos['p.json'])).toBe('{"version":1}')
     expect(archivos['m.3dm'].byteLength).toBe(0)
     expect([...new Uint8Array(archivos['b.xlsx'])]).toEqual([1, 2, 3, 250])
+  })
+})
+
+describe('excelsAHornear', () => {
+  const madres = [{ archivo: 'base.xlsx' }, { archivo: '@modelo' }]
+  it('solo los Excel que usa alguna madre del proyecto (sin importar mayúsculas)', () => {
+    expect(excelsAHornear(['Base.xlsx', 'espacios-desde-3dm.xlsx', 'otro.xlsx'], madres)).toEqual(['Base.xlsx'])
+  })
+  it('sin archivo de proyecto, todos', () => {
+    expect(excelsAHornear(['a.xlsx', 'b.xlsx'], null)).toEqual(['a.xlsx', 'b.xlsx'])
   })
 })

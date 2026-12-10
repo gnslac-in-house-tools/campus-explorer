@@ -24,6 +24,16 @@ export interface CabeceraPaquete {
   modelos: Record<string, NonNullable<Partes['modelo']>>
 }
 
+/**
+ * Los Excel que entran al HTML: solo los que usa alguna madre del proyecto (un Excel suelto en la carpeta, como el de
+ * «Exportar User Text», no alimenta nada y solo pesa). Sin archivo de proyecto, todos.
+ */
+export function excelsAHornear(excels: string[], madres: { archivo: string }[] | null): string[] {
+  if (!madres) return excels
+  const usados = new Set(madres.map((m) => m.archivo.toLowerCase()))
+  return excels.filter((n) => usados.has(n.toLowerCase()))
+}
+
 /** Paquete = [4 bytes: largo de la cabecera, little endian][cabecera JSON][bytes de cada archivo, en orden]. */
 export function armarPaquete(cabecera: CabeceraPaquete, datos: Uint8Array[]): Uint8Array {
   const cab = new TextEncoder().encode(JSON.stringify(cabecera))

@@ -1,5 +1,6 @@
 // Mete una carpeta de datos en el build de un solo archivo (`npm run build:sharepoint`).
-// Lee los archivos que la app reconoce (src/io/carpeta.ts: clasificar) del primer nivel de CAMPUS_CARPETA y los guarda
+// Lee los archivos que la app reconoce (src/io/carpeta.ts: clasificar) del primer nivel de CAMPUS_CARPETA (de los
+// .xlsx, solo los que usa una madre del proyecto) y los guarda
 // como un paquete en xz + base64 (src/io/embebido.ts; con la herramienta `xz` del sistema, la de Git Bash en Windows;
 // si no está, gzip). Cada .3dm va ya leído (la vista previa de SharePoint no
 // alcanza el CDN de rhino3dm) y con un marcador vacío en su lugar; cada .xlsx se reempaca sin compresión para que el
@@ -12,7 +13,8 @@ import zlib from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { clasificar } from '../src/io/carpeta.ts'
 import { leerParte } from '../src/io/load.ts'
-import { armarPaquete, type CabeceraPaquete } from '../src/io/embebido.ts'
+import { armarPaquete, excelsAHornear, type CabeceraPaquete } from '../src/io/embebido.ts'
+import { leerProyecto } from '../src/engine/datos/proyecto.ts'
 
 const raiz = process.env.CAMPUS_CARPETA
 if (!raiz || !fs.existsSync(raiz)) {
@@ -84,7 +86,11 @@ const redondear = <T>(v: T): T => JSON.parse(JSON.stringify(v, (_k, x) => (typeo
 
 const nombres = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
 const cl = clasificar(nombres)
-const elegidos = [cl.proyecto, cl.plantas, cl.contexto, cl.recorridos, ...cl.modelos, ...cl.excels, ...cl.bases].filter((x): x is string => !!x)
+const madres = cl.proyecto ? leerProyecto(fs.readFileSync(path.join(raiz, cl.proyecto), 'utf8')).madres : null
+const excels = excelsAHornear(cl.excels, madres)
+const fuera = cl.excels.filter((n) => !excels.includes(n))
+if (fuera.length) console.log(`  Fuera del HTML (ninguna madre los usa): ${fuera.join(', ')}`)
+const elegidos = [cl.proyecto, cl.plantas, cl.contexto, cl.recorridos, ...cl.modelos, ...excels, ...cl.bases].filter((x): x is string => !!x)
 const cabecera: CabeceraPaquete = { nombre: path.basename(path.resolve(raiz)), archivos: [], modelos: {} }
 const datos: Uint8Array[] = []
 for (const nombre of elegidos) {
