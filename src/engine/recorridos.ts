@@ -251,6 +251,8 @@ export interface Destino {
   /** De dónde salió: un punto del modelo, el User Text de una base o los parámetros. */
   fuente: 'punto' | 'base' | 'parametro'
   apagado: boolean
+  /** User Text del punto (vacío si no tiene punto propio). */
+  attrs: Record<string, string>
 }
 
 const grupoDe = (v: string | undefined): Grupo => {
@@ -296,6 +298,7 @@ export function catalogo(a: ArchivoRecorridos, p: ParamsRecorridos): { bases: Ba
       y: d.y,
       fuente: 'punto',
       apagado: apagados.has(d.id),
+      attrs: d.attrs,
     })
   for (const b of bases)
     for (const s of SERVICIOS_BASE) {
@@ -303,7 +306,7 @@ export function catalogo(a: ArchivoRecorridos, p: ParamsRecorridos): { bases: Ba
       const nivel = nivelDe(b.attrs[s.nivel])
       if (nivel === null) avisos.push(`${b.nombre}: tiene ${s.nombre.toLowerCase()} pero sin nivel; se toma planta baja`)
       const id = `${s.prefijo}_${b.id}`
-      destinos.push({ id, nombre: `${s.nombre} ${b.nombre}`, tipo: s.tipo, grupo: 'ALL', edificio: b.id, nivel: nivel ?? p.pb, x: b.x, y: b.y, fuente: 'base', apagado: apagados.has(id) })
+      destinos.push({ id, nombre: `${s.nombre} ${b.nombre}`, tipo: s.tipo, grupo: 'ALL', edificio: b.id, nivel: nivel ?? p.pb, x: b.x, y: b.y, fuente: 'base', apagado: apagados.has(id), attrs: {} })
     }
   for (const s of p.servicios) {
     const b = porId.get(s.edificio)
@@ -311,7 +314,7 @@ export function catalogo(a: ArchivoRecorridos, p: ParamsRecorridos): { bases: Ba
       avisos.push(`${s.nombre || s.id}: el edificio «${s.edificio}» no tiene punto en el modelo de recorridos`)
       continue
     }
-    destinos.push({ id: s.id, nombre: s.nombre || s.id, tipo: s.tipo, grupo: s.grupo, edificio: b.id, nivel: s.nivel, x: b.x, y: b.y, fuente: 'parametro', apagado: apagados.has(s.id) })
+    destinos.push({ id: s.id, nombre: s.nombre || s.id, tipo: s.tipo, grupo: s.grupo, edificio: b.id, nivel: s.nivel, x: b.x, y: b.y, fuente: 'parametro', apagado: apagados.has(s.id), attrs: {} })
   }
   return { bases, destinos, avisos }
 }
@@ -432,3 +435,59 @@ export function mediana(xs: number[]): number | null {
   const k = s.length >> 1
   return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2
 }
+
+// ---------------------------------------------------------------- matriz (una fila por base, como en el reporte)
+
+export interface Columna {
+  clave: string
+  nombre: string
+  /** Tipos de destino que entran: la celda es el más cercano de todos ellos. */
+  tipos: string[]
+  /** Aulas: la celda es la mediana de los recorridos, con el rango de los que no son internos. */
+  mediana?: boolean
+  poblaciones: Poblacion[]
+}
+
+export const COLUMNAS: Columna[] = [
+  { clave: 'estac', nombre: 'Estac.', tipos: ['PARKING'], poblaciones: ['FACULTY', 'ADMIN'] },
+  { clave: 'aulas', nombre: 'Aulas', tipos: ['TEACHING'], mediana: true, poblaciones: ['FACULTY'] },
+  { clave: 'cafe', nombre: 'Café', tipos: ['CAFE'], poblaciones: ['FACULTY', 'ADMIN'] },
+  { clave: 'rest', nombre: 'Rest.', tipos: ['RESTAURANT'], poblaciones: ['FACULTY', 'ADMIN'] },
+  { clave: 'comedor', nombre: 'Com.', tipos: ['DINING'], poblaciones: ['FACULTY', 'ADMIN'] },
+  { clave: 'salud', nombre: 'Salud', tipos: ['HEALTH', 'INFIRMARY'], poblaciones: ['FACULTY', 'ADMIN'] },
+  { clave: 'acceso', nombre: 'Acc.', tipos: ['ACCESS'], poblaciones: ['FACULTY', 'ADMIN'] },
+]
+
+export interface Celda {
+  /** Minutos: el más cercano o, en aulas, la mediana. */
+  min: number
+  /** La ruta del más cercano. */
+  ruta: Ruta
+  /** Aulas: rango de los recorridos que no son internos (0–0.5 min). */
+  rango?: [number, number]
+}
+
+/** Por base de esa población, la celda de cada columna (sin rutas posibles, no hay celda). */
+export function matriz(rutas: Ruta[], poblacion: Poblacion): Map<string, Map<string, Celda>> {
+  const out = new Map<string, Map<string, Celda>>()
+  const porOrigen = new Map<string, Ruta[]>()
+  for (const r of rutas) if (r.poblacion === poblacion && r.total !== null) porOrigen.set(r.origen, [...(porOrigen.get(r.origen) ?? []), r])
+  for (const [origen, rs] of porOrigen) {
+    const fila = new Map<string, Celda>()
+    for (const c of COLUMNAS) {
+      if (!c.poblaciones.includes(poblacion)) continue
+      const xs = rs.filter((r) => c.tipos.includes(r.tipo))
+      if (!xs.length) continue
+      const mejor = xs.reduce((a, b) => (b.total! < a.total! || (b.total === a.total && (b.dist ?? 0) < (a.dist ?? 0)) ? b : a))
+      if (c.mediana) {
+        const ext = xs.filter((r) => r.total! > 0.5).map((r) => r.total!)
+        fila.set(c.clave, { min: mediana(xs.map((r) => r.total!))!, ruta: mejor, rango: ext.length ? [Math.min(...ext), Math.max(...ext)] : undefined })
+      } else fila.set(c.clave, { min: mejor.total!, ruta: mejor })
+    }
+    out.set(origen, fila)
+  }
+  return out
+}
+
+/** Banda de minutos del reporte: 0–2, >2–4, >4–6, >6–8, >8 → 1…5. */
+export const banda = (min: number): 1 | 2 | 3 | 4 | 5 => (min <= 2 ? 1 : min <= 4 ? 2 : min <= 6 ? 3 : min <= 8 ? 4 : 5)

@@ -16,6 +16,7 @@ import { FichaFlotante } from './views/FichaEspacio.tsx'
 import { VicerrectoriasPanel } from './views/panels/VicerrectoriasPanel.tsx'
 import { EmpleadosPanel, useHayEmpleados } from './views/panels/EmpleadosPanel.tsx'
 import { Calculadora } from './views/panels/Calculadora.tsx'
+import { RecorridosPanel } from './views/panels/RecorridosPanel.tsx'
 import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
 import { PanelEntradas } from './views/Entradas.tsx'
@@ -207,6 +208,7 @@ function PestanasPanel() {
         ? 'Capa Empleados: personas por edificio y nivel'
         : 'Para verla, liga una sub-rama de personas a la capa Empleados: Datos → sub-rama → Ligar… → Varias propiedades (Edificio + Nivel) → Aprobar',
     },
+    { value: 'recorridos', label: 'Recorridos', title: 'Minutos caminando desde cada base a estacionamiento, aulas, alimentos, salud y accesos' },
     { value: 'escenarios', label: 'Escenarios', disabled: true, title: 'Pendiente: los tres escenarios de regreso se definen con el cliente' },
   ]
   const ir = (t: Tab) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : { tab: t })
@@ -276,13 +278,13 @@ function Cuerpo() {
         </main>
         <aside
           id="panel-lateral"
-          aria-label={tab === 'vicerrectorias' ? 'Vicerrectorías' : tab === 'empleados' ? 'Empleados' : 'Tablero del modelo'}
+          aria-label={tab === 'vicerrectorias' ? 'Vicerrectorías' : tab === 'empleados' ? 'Empleados' : tab === 'recorridos' ? 'Recorridos' : 'Tablero del modelo'}
           className="panel shrink-0 overflow-x-hidden [scrollbar-gutter:stable] lg:w-[calc((100%-var(--gutter))/4)] lg:overflow-y-auto"
           style={anilloFoco(foco)}
         >
           <PestanasPanel />
           <EtiquetaFoco variante="barra" />
-          {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : tab === 'empleados' ? <EmpleadosPanel /> : <ModeloPanel />}
+          {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : tab === 'empleados' ? <EmpleadosPanel /> : tab === 'recorridos' ? <RecorridosPanel /> : <ModeloPanel />}
         </aside>
         <Calculadora />
       </div>

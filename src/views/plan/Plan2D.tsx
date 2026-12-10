@@ -22,6 +22,7 @@ import { nivelDePersona, nivelOrden } from '../../engine/prepare.ts'
 import { resumenNiveles } from '../../engine/empleados.ts'
 import { BandaNivel, ChipSinUbicar } from '../nivel/BandaNivel.tsx'
 import { useEncuadrePlanta } from './encuadrePlanta.ts'
+import { Recorridos2D } from './Recorridos2D.tsx'
 
 interface Caja {
   x: number
@@ -162,6 +163,7 @@ export function Plan2D() {
   const planta = useApp((s) => s.planta)
   const colorBy = useApp((s) => s.colorBy)
   const params = useApp((s) => s.params)
+  const tab = useApp((s) => s.tab)
   const seleccion = useApp((s) => s.seleccion)
   const set = useApp((s) => s.set)
   const enfocar = useApp((s) => s.enfocar)
@@ -508,6 +510,7 @@ export function Plan2D() {
                   {nombreEdificio(e)}
                 </text>
               ))}
+              {tab === 'recorridos' && <Recorridos2D u={u} fuente={fuente} />}
             </>
           ) : (
             <>

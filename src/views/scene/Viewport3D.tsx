@@ -19,6 +19,7 @@ import { fmt } from '../../engine/format.ts'
 import { EtiquetaNivel3D } from '../nivel/EtiquetaNivel3D.tsx'
 import { HORIZONTE, orbitaDe, puenteOrbita } from './cuboVista.ts'
 import { CuboVista } from './CuboVista.tsx'
+import { Recorridos3D } from './Recorridos3D.tsx'
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1)
 
@@ -148,13 +149,15 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
 
   // el plano de conjunto (vialidades, banquetas, edificios vecinos…) en el piso, bajo las bases
   const contexto = useApp((s) => s.data?.contexto)
-  const contextoGeo = useMemo(() => {
-    if (!contexto) return null
+  // el piso: lo más bajo de las bases y los espacios
+  const zSuelo = useMemo(() => {
     let z = Infinity
     for (const b of pr.buildings) if (b.outline) z = Math.min(z, b.outline.z)
     for (const s of pr.spaces) z = Math.min(z, s.z0)
-    return lineasContexto(contexto, (isFinite(z) ? z : 0) - 0.1)
-  }, [contexto, pr])
+    return isFinite(z) ? z : 0
+  }, [pr])
+  const contextoGeo = useMemo(() => (contexto ? lineasContexto(contexto, zSuelo - 0.1) : null), [contexto, zSuelo])
+  const tab = useApp((s) => s.tab)
   useEffect(() => () => contextoGeo?.dispose(), [contextoGeo])
 
   // el volumen de cada edificio aislado (la caja de sus espacios): un clic que no lo toca es «fuera del edificio». Solo
@@ -274,6 +277,7 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
           <lineBasicMaterial color={ink} depthTest={false} />
         </lineSegments>
       )}
+      {tab === 'recorridos' && <Recorridos3D z={zSuelo} />}
       {conEtiquetas && <EtiquetaNivel3D spaces={pr.spaces} people={pr.people} grupos={grupos} dibujado={dibujado} sep={sep} />}
       <Camara spaces={pr.spaces} visibles={visibles} buildings={pr.buildings} plantas={plantas} sep={sep} />
     </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { armarRed, calcularRecorridos, dijkstra, masCercanosPorTipo, nivelDe, recorridosDe, redondear, type ArchivoRecorridos } from './recorridos.ts'
+import { armarRed, banda, calcularRecorridos, dijkstra, masCercanosPorTipo, matriz, nivelDe, recorridosDe, redondear, type ArchivoRecorridos } from './recorridos.ts'
 
 // Campus de juguete (metros): un andador en L de A (0,0) a C (100,100) pasando por B (100,0), con un ramal en T que
 // sale del medio del primer tramo (50,0) hacia el estacionamiento P (50,-40). Las bases y destinos caen en los extremos.
@@ -146,5 +146,24 @@ describe('recorridos', () => {
     const x = calcularRecorridos(roto, params)
     expect(x.avisos.some((a) => a.includes('HEALTH'))).toBe(true)
     expect(x.rutas.find((f) => f.destino === 'HEALTH')!.total).toBeNull()
+  })
+})
+
+describe('matriz', () => {
+  it('una fila por base: el más cercano por columna; aulas con mediana y rango sin los internos', () => {
+    const extra = recorridosDe({
+      ...params,
+      servicios: [...params.servicios, { id: 'TEACH_A', nombre: 'Aulas A', tipo: 'TEACHING', edificio: 'A', nivel: 2, grupo: 'FACULTY' }],
+    })
+    const r = calcularRecorridos(archivo, extra)
+    const m = matriz(r.rutas, 'FACULTY').get('A')!
+    // aulas: interna 0.5 y la de AULAS 4 → mediana 2.25, rango solo de las externas
+    expect(m.get('aulas')).toMatchObject({ min: 2.25, rango: [4, 4] })
+    expect(m.get('estac')!.ruta.destino).toBe('PARK_FAC')
+    expect(m.has('salud')).toBe(false)
+    expect(matriz(r.rutas, 'ADMIN').get('A')!.has('aulas')).toBe(false)
+  })
+  it('bandas del reporte', () => {
+    expect([2, 2.5, 4, 6, 7.5, 9].map(banda)).toEqual([1, 2, 2, 3, 4, 5])
   })
 })
