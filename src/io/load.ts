@@ -7,6 +7,8 @@ import { aOrigenLocal, read3dm } from './read3dm.ts'
 import { contornosLocales, readBases } from './readDrawing.ts'
 import { plantasLocales, type ArchivoPlantas } from './plantas.ts'
 import { contextoLocal, type ArchivoContexto } from './contexto.ts'
+import { recorridosLocales } from './recorridos.ts'
+import type { ArchivoRecorridos } from '../engine/recorridos.ts'
 
 export type Fuente = 'modelo' | 'bases'
 
@@ -17,6 +19,8 @@ export interface Partes {
   plantas?: ArchivoPlantas
   /** Plano de conjunto simplificado (scripts/plantas/contexto.ts), de contexto.json en la carpeta. */
   contexto?: ArchivoContexto
+  /** Puntos y red peatonal (recorridos.json, o en desarrollo el modelo de distancias), en coordenadas de mundo. */
+  recorridos?: ArchivoRecorridos
   /** Área útil por edificio y nivel: de la capa «Área útil» del modelo (engine/areaUtil.ts). */
   areaUtil?: { nombre: string; filas: FilaAreaUtil[] }
 }
@@ -59,6 +63,7 @@ export function dataset(p: Partes): Dataset | null {
     outlines,
     plantas: plantasLocales(p.plantas, origin),
     contexto: contextoLocal(p.contexto, origin),
+    recorridos: p.recorridos ? recorridosLocales(p.recorridos, origin) : null,
     origin,
     fuentes: { modelo: p.modelo.nombre, bases: p.bases?.nombre },
     avisos,

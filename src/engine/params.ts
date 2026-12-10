@@ -1,6 +1,7 @@
 // Parámetros de la calculadora: todas las reglas y supuestos que mueven los KPIs.
 // Los valores por defecto son genéricos: no traen reglas, correcciones ni tipologías de ningún campus.
 import type { ReglaPuesto } from './types.ts'
+import { RECORRIDOS_DEFAULT, type ParamsRecorridos } from './recorridos.ts'
 
 export interface Referencia {
   nombre: string
@@ -64,6 +65,8 @@ export interface Params {
   tamanoSalas: [number, number]
   /** Grupo de personal de cada valor de «CD Directivo» (color por grupo). Un valor que no está aquí es «Otros». */
   gruposPorCd: Record<string, string>
+  /** Pestaña «Recorridos»: velocidad, minutos por nivel, servicios sin punto propio y la simulación. */
+  recorridos: ParamsRecorridos
 }
 
 export const CATEGORIAS = [
@@ -138,6 +141,7 @@ export const DEFAULTS: Params = {
   edificiosUnidos: [],
   tamanoSalas: [4, 8],
   gruposPorCd: {},
+  recorridos: RECORRIDOS_DEFAULT,
 }
 
 /** Orden y etiqueta de los niveles por edificio (abajo → arriba). Vacío: todos los niveles usan el orden genérico N1, N2, N3… */

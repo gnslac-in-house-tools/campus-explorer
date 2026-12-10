@@ -45,6 +45,8 @@ export interface Clasificados {
   excels: string[]
   plantas: string | null
   contexto: string | null
+  /** recorridos.json: puntos y red peatonal del modelo de distancias (io/recorridos.ts). */
+  recorridos: string | null
   bases: string[]
   proyecto: string | null
 }
@@ -53,13 +55,14 @@ export const ARCHIVO_PROYECTO = 'campus-explorer.proyecto.json'
 
 /** Clasifica los nombres de archivo por extensión. Ignora los temporales de Excel (~$*.xlsx). */
 export function clasificar(nombres: string[]): Clasificados {
-  const r: Clasificados = { modelos: [], excels: [], plantas: null, contexto: null, bases: [], proyecto: null }
+  const r: Clasificados = { modelos: [], excels: [], plantas: null, contexto: null, recorridos: null, bases: [], proyecto: null }
   for (const nombre of nombres) {
     const n = nombre.toLowerCase()
     if (n.startsWith('~$')) continue
     if (n === ARCHIVO_PROYECTO) r.proyecto = nombre
     else if (n === 'plantas.json') r.plantas = nombre
     else if (n === 'contexto.json') r.contexto = nombre
+    else if (n === 'recorridos.json') r.recorridos = nombre
     else if (n.endsWith('.3dm')) r.modelos.push(nombre)
     else if (n.endsWith('.xlsx')) r.excels.push(nombre)
     else if (n.endsWith('.dxf') || n.endsWith('.dwg')) r.bases.push(nombre)

@@ -6,6 +6,9 @@ import { dataset, huellaModelo, leerParte, modeloAUsar, type Partes } from '../i
 import { clasificar, type Carpeta, type Clasificados } from '../io/carpeta.ts'
 import { readBases } from '../io/readDrawing.ts'
 import type { ArchivoContexto } from '../io/contexto.ts'
+import { ARCHIVO_RECORRIDOS, leerRecorridos3dm, mismoRecorrido } from '../io/recorridos.ts'
+import type { ArchivoRecorridos } from '../engine/recorridos.ts'
+import { CARGA_DE_ENTRADAS } from '../io/embebido.ts'
 import type { ArchivoPlantas } from '../io/plantas.ts'
 import type { Dataset, Outline } from '../engine/types.ts'
 import { MADRE_MODELO, limpiarRuta, type Entradas, type Proyecto, type RolEntrada } from '../engine/datos/proyecto.ts'
@@ -20,7 +23,7 @@ import type { Tabla } from '../engine/datos/tabla.ts'
 import { useProyecto } from './proyecto.ts'
 import { guardarVista, vistaGuardada } from './guardado.ts'
 
-export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'escenarios'
+export type Tab = 'modelo' | 'vicerrectorias' | 'empleados' | 'recorridos' | 'escenarios'
 /** personas: las de la capa «Empleados» ubicadas en cada espacio, con el total del nivel en la planta y el 3D. */
 export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' | 'grupo' | 'validacion' | 'ppp' | 'personas'
 /** dividida: plantas a la izquierda y 3D a la derecha. */
@@ -416,6 +419,33 @@ export const useApp = create<State>((set, get) => {
             avisos.push(`${cl.contexto}: ${mensaje(e)}`)
           }
         }
+        // recorridos: en desarrollo, del modelo de distancias conectado (y se actualiza recorridos.json en la carpeta, que
+        // es lo que viaja en el HTML); si no, de recorridos.json
+        let recorridos: ArchivoRecorridos | undefined
+        if (cl.recorridos) {
+          try {
+            recorridos = await leerJson<ArchivoRecorridos>(c, cl.recorridos)
+          } catch (e) {
+            avisos.push(`${cl.recorridos}: ${mensaje(e)}`)
+          }
+        }
+        const distancias = get().entradas.distancias
+        if (CARGA_DE_ENTRADAS && distancias.estado === 'ok') {
+          try {
+            const a = distancias.archivo
+            const igual = recorridos?.archivo === a.nombre && recorridos.origen?.tamano === a.tamano && recorridos.origen?.fecha === a.fecha
+            if (!igual) {
+              if (gen === generacion) set({ carga: { estado: 'cargando', mensaje: `Leyendo ${a.nombre}…` } })
+              const r = await leerRecorridos3dm(await a.leer(), a.nombre)
+              r.archivo.origen = { tamano: a.tamano, fecha: a.fecha }
+              avisos.push(...r.avisos)
+              if (c.escribible && !mismoRecorrido(r.archivo, recorridos)) await c.escribir(ARCHIVO_RECORRIDOS, JSON.stringify(r.archivo))
+              recorridos = r.archivo
+            }
+          } catch (e) {
+            avisos.push(`${distancias.archivo.nombre}: ${mensaje(e)}`)
+          }
+        }
         // el área útil sale siempre del modelo (capa «Área útil»)
         const areaUtil: Partes['areaUtil'] = modelo.areaUtil?.length
           ? { nombre: `${elegidos.modelo}, capa «Área útil»`, filas: modelo.areaUtil }
@@ -438,6 +468,7 @@ export const useApp = create<State>((set, get) => {
           bases: elegidos.bases.length ? { nombre: elegidos.bases.join(', '), outlines } : undefined,
           plantas,
           contexto,
+          recorridos,
           areaUtil,
         }
         const huella = huellaModelo(modelo.spaces)

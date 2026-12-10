@@ -29,6 +29,8 @@ export interface ArchivoRecorridos {
   /** Nombre del .3dm del que salió. */
   archivo: string
   generado?: string
+  /** Tamaño y fecha del .3dm leído: si no cambian, no hace falta volver a leerlo. */
+  origen?: { tamano: number; fecha: number }
   /** Bases de trabajo (y edificios que solo son destino): capa de puntos de trabajo. */
   bases: PuntoRecorrido[]
   /** Destinos exteriores: estacionamientos, salud, accesos. */

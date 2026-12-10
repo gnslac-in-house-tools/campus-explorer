@@ -2,6 +2,7 @@
 import type { FilaAreaUtil } from './areaUtil.ts'
 import type { Planta } from '../io/plantas.ts'
 import type { Contexto } from '../io/contexto.ts'
+import type { ArchivoRecorridos } from './recorridos.ts'
 
 /** Un espacio tal como sale del .3dm: geometría (huella en planta) + User Text, sin reglas aplicadas. */
 export interface RawSpace {
@@ -65,6 +66,8 @@ export interface Dataset {
   plantas: Planta[]
   /** Plano de conjunto simplificado (vialidades, banquetas, edificios vecinos…), en coordenadas locales. */
   contexto?: Contexto | null
+  /** Puntos y red peatonal de la pestaña «Recorridos», en coordenadas locales. */
+  recorridos?: ArchivoRecorridos | null
   /** Origen local = centro de la caja de las huellas, en coordenadas de mundo. */
   origin: [number, number]
   fuentes: { modelo?: string; bases?: string }

@@ -84,7 +84,7 @@ const redondear = <T>(v: T): T => JSON.parse(JSON.stringify(v, (_k, x) => (typeo
 
 const nombres = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
 const cl = clasificar(nombres)
-const elegidos = [cl.proyecto, cl.plantas, cl.contexto, ...cl.modelos, ...cl.excels, ...cl.bases].filter((x): x is string => !!x)
+const elegidos = [cl.proyecto, cl.plantas, cl.contexto, cl.recorridos, ...cl.modelos, ...cl.excels, ...cl.bases].filter((x): x is string => !!x)
 const cabecera: CabeceraPaquete = { nombre: path.basename(path.resolve(raiz)), archivos: [], modelos: {} }
 const datos: Uint8Array[] = []
 for (const nombre of elegidos) {

@@ -37,18 +37,19 @@ describe('proyecto', () => {
 describe('clasificar', () => {
   it('separa los archivos de la carpeta por tipo', () => {
     expect(
-      clasificar(['a.3dm', 'b.xlsx', '~$b.xlsx', 'plantas.json', 'contexto.json', 'x.dxf', 'campus-explorer.proyecto.json', 'notas.txt']),
+      clasificar(['a.3dm', 'b.xlsx', '~$b.xlsx', 'plantas.json', 'contexto.json', 'Recorridos.json', 'x.dxf', 'campus-explorer.proyecto.json', 'notas.txt']),
     ).toEqual({
       modelos: ['a.3dm'],
       excels: ['b.xlsx'],
       plantas: 'plantas.json',
       contexto: 'contexto.json',
+      recorridos: 'Recorridos.json',
       bases: ['x.dxf'],
       proyecto: 'campus-explorer.proyecto.json',
     })
   })
 
   it('sin archivos conocidos deja todo vacío', () => {
-    expect(clasificar([])).toEqual({ modelos: [], excels: [], plantas: null, contexto: null, bases: [], proyecto: null })
+    expect(clasificar([])).toEqual({ modelos: [], excels: [], plantas: null, contexto: null, recorridos: null, bases: [], proyecto: null })
   })
 })
