@@ -4,7 +4,9 @@ Visor 3D y tablero de espacios de un campus universitario (Discovery & Analysis 
 niveles, plantas arquitectónicas, filtros, cifras que siguen al filtro o a la selección, Stats con drill y un
 comparador de equipos por vicerrectoría o dirección.
 
-**App en línea:** https://gnslac-in-house-tools.github.io/campus-explorer/
+**Publicación:** por ahora la app solo se comparte como un HTML de un solo archivo con los datos dentro
+(`npm run build:sharepoint`). GitHub Pages está apagado (workflow «Pages» deshabilitado) y, mientras tanto, la app
+no ofrece cargar carpeta ni archivos de entrada: lo controla `CARGA_DE_ENTRADAS` en `src/io/embebido.ts`.
 
 ## Datos
 

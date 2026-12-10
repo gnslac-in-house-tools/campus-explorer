@@ -1,7 +1,7 @@
 // Distribución (la de gfit): barra superior, franja de KPIs, visor a la izquierda y panel a la derecha. Sin carpeta
 // abierta, la bienvenida; la ventana de datos se abre encima de todo.
 import { useEffect, useState } from 'react'
-import { SHAREPOINT, carpetaEmbebida } from './io/embebido.ts'
+import { CARGA_DE_ENTRADAS, SHAREPOINT, carpetaEmbebida } from './io/embebido.ts'
 import { useApp, type Tab } from './state/store.ts'
 import { useProyecto } from './state/proyecto.ts'
 import { VistaContext, useComputeVista } from './state/derived.ts'
@@ -106,8 +106,8 @@ export function App() {
       ) : (
         <Cargando estado={carga?.estado} mensaje={carga?.mensaje} />
       )}
-      <PanelCarpeta />
-      <PanelEntradas />
+      {CARGA_DE_ENTRADAS && <PanelCarpeta />}
+      {CARGA_DE_ENTRADAS && <PanelEntradas />}
       <VentanaDatos />
       <ElegirModelo />
       <NuevaMadre />
@@ -163,16 +163,18 @@ function TopBar() {
         <BotonIcono label="Datos: tablas madre, ramas y sub-ramas" active={datos} onClick={() => set({ datos: !datos })} disabled={!carpeta}>
           <Icon name="table" />
         </BotonIcono>
-        <button
-          onClick={() => set({ panelCarpeta: true })}
-          aria-label={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Carpeta'}
-          title={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Elegir carpeta'}
-          className="pressable ml-1 inline-flex h-[28px] items-center gap-1.5 rounded-control px-2 text-caption hover:bg-hover hover:text-ink"
-        >
-          <Icon name="folder" size={15} />
-          <span className="hidden max-w-[9rem] truncate lg:inline">{carpeta?.nombre || 'Carpeta'}</span>
-          <IndicadorGuardado compacto />
-        </button>
+        {CARGA_DE_ENTRADAS && (
+          <button
+            onClick={() => set({ panelCarpeta: true })}
+            aria-label={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Carpeta'}
+            title={carpeta ? `Carpeta: ${carpeta.nombre}` : 'Elegir carpeta'}
+            className="pressable ml-1 inline-flex h-[28px] items-center gap-1.5 rounded-control px-2 text-caption hover:bg-hover hover:text-ink"
+          >
+            <Icon name="folder" size={15} />
+            <span className="hidden max-w-[9rem] truncate lg:inline">{carpeta?.nombre || 'Carpeta'}</span>
+            <IndicadorGuardado compacto />
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-3">
         <BotonIcono label={tema === 'dark' ? 'Tema claro' : 'Tema oscuro'} onClick={alternar}>
@@ -311,9 +313,11 @@ function Cargando({ estado, mensaje }: { estado?: string; mensaje?: string }) {
           </>
         )}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <button onClick={() => set({ panelCarpeta: true })} className="pressable rounded-control bg-fill px-4 py-2 text-label font-medium hover:bg-hover">
-            Carpeta…
-          </button>
+          {CARGA_DE_ENTRADAS && (
+            <button onClick={() => set({ panelCarpeta: true })} className="pressable rounded-control bg-fill px-4 py-2 text-label font-medium hover:bg-hover">
+              Carpeta…
+            </button>
+          )}
           <button onClick={() => set({ datos: true })} className="pressable rounded-control bg-ink px-4 py-2 text-label font-medium text-on-ink">
             Abrir datos
           </button>

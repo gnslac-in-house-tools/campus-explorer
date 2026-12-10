@@ -10,6 +10,13 @@ import { carpetaEnMemoria } from './carpetaMemoria.ts'
 /** Build de un solo archivo (`vite build --mode sharepoint`). */
 export const SHAREPOINT = import.meta.env?.MODE === 'sharepoint'
 
+/**
+ * Temporal (dic-2026): la app solo se comparte como el HTML de SharePoint, con los datos dentro. Con esto en false no
+ * se ofrece cargar nada: ni carpeta ni archivos de entrada, tampoco en la bienvenida. Para volver a ofrecerlo, true.
+ * En desarrollo `?carpeta=dev` sigue abriendo la carpeta de prueba.
+ */
+export const CARGA_DE_ENTRADAS = false
+
 /** Cabecera del paquete: los archivos (en orden, sus bytes van seguidos tras la cabecera) y los .3dm ya leídos. */
 export interface CabeceraPaquete {
   nombre: string

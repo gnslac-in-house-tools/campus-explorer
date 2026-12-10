@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../state/store.ts'
 import { hayAccesoCarpeta, nombreCarpetaGuardada, reabrirCarpeta } from '../io/carpetaNavegador.ts'
 import { ARCHIVO_PROYECTO } from '../io/carpeta.ts'
+import { CARGA_DE_ENTRADAS } from '../io/embebido.ts'
 import { BOTON_SECUNDARIO, Dialogo } from './Dialogo.tsx'
 import { BotonesCarpeta } from './Fuentes.tsx'
 import { PanelEntradas } from './Entradas.tsx'
@@ -17,7 +18,7 @@ export function Bienvenida() {
   const [ruta, setRuta] = useState(rutaCarpetaGuardada)
 
   useEffect(() => {
-    if (!hayAccesoCarpeta) return
+    if (!hayAccesoCarpeta || !CARGA_DE_ENTRADAS) return
     let vivo = true
     void nombreCarpetaGuardada().then((n) => vivo && setGuardada(n))
     return () => {
@@ -30,6 +31,25 @@ export function Bienvenida() {
     const c = await reabrirCarpeta()
     if (c) await usar(c)
     else set({ errorCarpeta: `No se pudo reabrir «${guardada}»: ya no existe o no diste permiso. Elige la carpeta otra vez.` })
+  }
+
+  if (!CARGA_DE_ENTRADAS) {
+    // temporal: la app solo se comparte con los datos dentro (SharePoint); aquí no se ofrece cargar nada
+    return (
+      <div className="grid flex-1 place-items-center overflow-y-auto p-8">
+        <div className="panel w-[min(34rem,100%)] px-8 py-7">
+          <h2 className="text-title">Campus Explorer</h2>
+          <p className="mt-2 text-body text-ink-secondary">
+            Esta versión no trae datos. Ábrela desde el archivo compartido en SharePoint, que ya los lleva dentro.
+          </p>
+          {error && (
+            <p role="alert" className="mt-3 rounded-control bg-earth-soft px-3 py-2 text-caption text-status-over">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    )
   }
 
   return (
