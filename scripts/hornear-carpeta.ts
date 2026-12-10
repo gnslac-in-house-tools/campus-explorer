@@ -104,7 +104,7 @@ for (const nombre of elegidos) {
   } else if (nombre.toLowerCase().endsWith('.xlsx')) {
     d = zipSinCompresion(b)
   }
-  cabecera.archivos.push({ nombre, tamano: d.length })
+  cabecera.archivos.push({ nombre, tamano: d.length, fecha: Math.round(fs.statSync(path.join(raiz, nombre)).mtimeMs) })
   datos.push(d)
 }
 const paquete = armarPaquete(cabecera, datos)

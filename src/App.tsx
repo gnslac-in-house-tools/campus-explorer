@@ -19,6 +19,7 @@ import { Calculadora } from './views/panels/Calculadora.tsx'
 import { RecorridosPanel } from './views/panels/RecorridosPanel.tsx'
 import { IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
 import { BotonAvisos } from './views/Avisos.tsx'
+import { SelloDatos } from './views/SelloDatos.tsx'
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
 import { PanelEntradas } from './views/Entradas.tsx'
 import { VentanaDatos } from './views/datos/VentanaDatos.tsx'
@@ -135,6 +136,7 @@ function TopBar() {
           Campus Explorer
         </h1>
         <span className="hidden text-caption text-ink-secondary xl:inline">Discovery &amp; Analysis · staff y faculty</span>
+        <SelloDatos />
       </div>
       {/* tres grupos separados por aire: qué datos se ven (verificados, filtros) · herramientas y carpeta · tema y marca */}
       <div className="ml-auto flex items-center gap-1">

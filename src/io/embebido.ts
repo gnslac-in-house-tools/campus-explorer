@@ -20,7 +20,8 @@ export const CARGA_DE_ENTRADAS = import.meta.env?.DEV === true
 /** Cabecera del paquete: los archivos (en orden, sus bytes van seguidos tras la cabecera) y los .3dm ya leídos. */
 export interface CabeceraPaquete {
   nombre: string
-  archivos: { nombre: string; tamano: number }[]
+  /** fecha: la del archivo en la carpeta (ms); los paquetes viejos no la traen */
+  archivos: { nombre: string; tamano: number; fecha?: number }[]
   modelos: Record<string, NonNullable<Partes['modelo']>>
 }
 
@@ -97,8 +98,14 @@ export async function carpetaEmbebida(): Promise<Carpeta | null> {
   if (!el?.textContent) return null
   const { cabecera, archivos } = abrirPaquete(await descomprimir(el.textContent, el.dataset.codec))
   const c = carpetaEnMemoria(archivos)
+  // listar da las fechas reales de los archivos (para el sello de versión de los datos); `fecha` sigue con el reloj de
+  // la memoria, que es el que detecta cambios al guardar el proyecto
+  const fechas = new Map(cabecera.archivos.filter((a) => a.fecha !== undefined).map((a) => [a.nombre, a.fecha!]))
   return {
     ...c,
+    async listar() {
+      return (await c.listar()).map((a) => ({ ...a, fecha: fechas.get(a.nombre) ?? a.fecha }))
+    },
     nombre: cabecera.nombre,
     modeloLeido: (nombre) => cabecera.modelos[nombre] ?? null,
   }
