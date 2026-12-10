@@ -11,11 +11,11 @@ import { carpetaEnMemoria } from './carpetaMemoria.ts'
 export const SHAREPOINT = import.meta.env?.MODE === 'sharepoint'
 
 /**
- * Temporal (dic-2026): la app solo se comparte como el HTML de SharePoint, con los datos dentro. Con esto en false no
- * se ofrece cargar nada: ni carpeta ni archivos de entrada, tampoco en la bienvenida. Para volver a ofrecerlo, true.
- * En desarrollo `?carpeta=dev` sigue abriendo la carpeta de prueba.
+ * Cargar carpeta y archivos de entrada (modelo, dataset, distancias): solo en desarrollo. Lo que se comparte es una foto
+ * fija (el HTML de SharePoint con la carpeta dentro), para que nadie le meta su propio .3dm o Excel y cada quien vea un
+ * tablero distinto. Los datos se cambian en desarrollo y se vuelve a armar y subir el HTML.
  */
-export const CARGA_DE_ENTRADAS = false
+export const CARGA_DE_ENTRADAS = import.meta.env?.DEV === true
 
 /** Cabecera del paquete: los archivos (en orden, sus bytes van seguidos tras la cabecera) y los .3dm ya leídos. */
 export interface CabeceraPaquete {

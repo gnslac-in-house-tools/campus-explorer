@@ -4,9 +4,10 @@ Visor 3D y tablero de espacios de un campus universitario (Discovery & Analysis 
 niveles, plantas arquitectónicas, filtros, cifras que siguen al filtro o a la selección, Stats con drill y un
 comparador de equipos por vicerrectoría o dirección.
 
-**Publicación:** por ahora la app solo se comparte como un HTML de un solo archivo con los datos dentro
-(`npm run build:sharepoint`). GitHub Pages está apagado (workflow «Pages» deshabilitado) y, mientras tanto, la app
-no ofrece cargar carpeta ni archivos de entrada: lo controla `CARGA_DE_ENTRADAS` en `src/io/embebido.ts`.
+**Publicación:** la app se comparte solo como una foto fija: un HTML de un solo archivo con la carpeta de datos dentro
+(`npm run build:sharepoint`). Cargar carpeta y archivos de entrada solo se puede en desarrollo (`npm run dev`), para que
+cada quien vea el mismo tablero; lo controla `CARGA_DE_ENTRADAS` en `src/io/embebido.ts`. GitHub Pages está apagado
+(workflow «Pages» deshabilitado).
 
 ## Datos
 
