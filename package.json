@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:sharepoint": "node scripts/hornear-carpeta.ts && vite build --mode sharepoint",
+    "datos:llegada": "node scripts/llegada.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
