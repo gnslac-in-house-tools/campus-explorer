@@ -17,13 +17,13 @@ import { VicerrectoriasPanel } from './views/panels/VicerrectoriasPanel.tsx'
 import { EmpleadosPanel, useHayEmpleados } from './views/panels/EmpleadosPanel.tsx'
 import { Calculadora } from './views/panels/Calculadora.tsx'
 import { RecorridosPanel } from './views/panels/RecorridosPanel.tsx'
-import { AvisoCambioExterno, IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
+import { IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
+import { BotonAvisos } from './views/Avisos.tsx'
 import { Bienvenida, ElegirModelo } from './views/Bienvenida.tsx'
 import { PanelEntradas } from './views/Entradas.tsx'
 import { VentanaDatos } from './views/datos/VentanaDatos.tsx'
 import { NuevaMadre } from './views/datos/NuevaMadre.tsx'
 import { Asistente } from './views/liga/Asistente.tsx'
-import { AvisoLigas } from './views/liga/AvisoLigas.tsx'
 import { BarButton, BotonIcono, Icon, Segmented } from './views/controls.tsx'
 import { useTema } from './views/theme.ts'
 import { atajoHistorial, enCampoTexto } from './views/atajos.ts'
@@ -100,8 +100,6 @@ export function App() {
   return (
     <div className="flex h-full flex-col overflow-y-auto lg:overflow-hidden">
       <TopBar />
-      <AvisoCambioExterno />
-      <AvisoLigas />
       {vista ? (
         <VistaContext.Provider value={vista}>
           <Cuerpo />
@@ -166,6 +164,7 @@ function TopBar() {
         <BotonIcono label="Datos: tablas madre, ramas y sub-ramas" active={datos} onClick={() => set({ datos: !datos })} disabled={!carpeta}>
           <Icon name="table" />
         </BotonIcono>
+        {CARGA_DE_ENTRADAS && <BotonAvisos />}
         {CARGA_DE_ENTRADAS && (
           <button
             onClick={() => set({ panelCarpeta: true })}
