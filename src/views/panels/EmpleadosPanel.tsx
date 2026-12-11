@@ -1,4 +1,4 @@
-// Panel de la pestaña «Empleados» (capa de conteo): por edificio y nivel, el total de personas (cada una una vez), su
+// Panel de la pestaña «Empleados» (capa de conteo): arriba, la ocupación por grupo de personal (OcupacionGrupos.tsx); luego, por edificio y nivel, el total de personas (cada una una vez), su
 // desglose por sub-rama, los puestos del nivel y las personas por puesto, con totales por edificio y del campus. Abajo,
 // las filas de la base que no llegaron a un nivel y por qué (sirve para encontrar datos faltantes). Sigue a los filtros:
 // entran los niveles con algún espacio visible, siempre con su total completo.
@@ -16,6 +16,7 @@ import { Icon, Section, Segmented } from '../controls.tsx'
 import { faltantesUnicos } from '../liga/logica.ts'
 import { TEXTO_MOTIVO } from '../liga/PasoVistaPrevia.tsx'
 import { CAMPO } from '../liga/TablaNormalizacion.tsx'
+import { OcupacionGrupos } from './OcupacionGrupos.tsx'
 
 const MAXIMO = 200
 /** Niveles que ya no existen en el modelo que se nombran en el aviso. */
@@ -29,6 +30,7 @@ export function EmpleadosPanel() {
   if (!hay) return <ComoLigar />
   return (
     <>
+      <OcupacionGrupos />
       <TablaNiveles />
       <Faltantes />
     </>

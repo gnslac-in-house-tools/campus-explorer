@@ -1,7 +1,7 @@
 // Colores de datos. El color sigue a la entidad (categoría, vicerrectoría), nunca a su rango ni a los filtros.
 import { CATEGORIAS, ordenEdificios } from '../engine/params.ts'
 import { estadoPpp } from '../engine/metrics.ts'
-import { tokens } from '../engine/prepare.ts'
+import { CD_NO_APLICA, CD_POR_VALIDAR, COMPARTIDOS, OTROS_CD, SIN_GRUPO_IDENTIFICADO, grupoDeEspacio } from '../engine/ocupacion.ts'
 import type { Params } from '../engine/params.ts'
 import type { Person, Space } from '../engine/types.ts'
 import type { ColorBy, Resaltado } from '../state/store.ts'
@@ -81,6 +81,31 @@ export const colorResaltado = (r: Resaltado, guid: string): string =>
 
 const ESPECIALES = new Set(['Por validar', 'No aplica', 'Compartido'])
 
+/** Colores de los grupos que no son de personal (ver grupoDeEspacio). */
+export const COLOR_GRUPO_ESPECIAL: Record<string, string> = {
+  [COMPARTIDOS]: 'var(--ink-tertiary)',
+  [OTROS_CD]: 'var(--cat-out)',
+  [CD_POR_VALIDAR]: 'var(--cat-pv)',
+  [SIN_GRUPO_IDENTIFICADO]: 'var(--cat-pv)',
+  [CD_NO_APLICA]: 'var(--fill)',
+}
+
+/**
+ * Un tono por grupo de personal (Params.gruposPorCd): el grupo con más espacios toma el primero (como el comparador de
+ * equipos, que colorea por tamaño). La comparten el color «Grupo» y el desglose de «Empleados».
+ */
+export function paletaGrupos(spaces: Space[], p: Params): Map<string, string> {
+  const n = new Map<string, number>()
+  for (const s of spaces) {
+    const g = grupoDeEspacio(s, p)
+    n.set(g, (n.get(g) ?? 0) + 1)
+  }
+  const grupos = [...new Set(Object.values(p.gruposPorCd ?? {}))].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b))
+  return new Map(grupos.map((g, i) => [g, `var(--cat-${(i % 7) + 1})`]))
+}
+
+export const colorGrupo = (g: string, pal: Map<string, string>): string => pal.get(g) ?? COLOR_GRUPO_ESPECIAL[g] ?? 'var(--cat-out)'
+
 /**
  * Color de cada espacio y su leyenda.
  * @param vrFoco vicerrectoría elegida en los filtros: «Dirección» colorea entonces todas sus direcciones
@@ -141,30 +166,19 @@ export function esquema(colorBy: ColorBy, spaces: Space[], people: Person[], p: 
     }
   }
   if (colorBy === 'grupo') {
-    // el grupo de personal de cada espacio sale de su «CD Directivo» (Params.gruposPorCd); dos grupos: «Mixto».
-    // El grupo con más espacios toma el primer color (como el comparador de equipos, que colorea por tamaño)
-    const OTROS = 'Otros'
-    const clase = (s: Space): string => {
-      const t = tokens(s.cdDirectivo).filter((x) => !ESPECIALES.has(x))
-      if (!t.length) return s.cdDirectivo === 'Por validar' ? 'pv' : 'na'
-      const gs = new Set(t.map((x) => p.gruposPorCd?.[x] ?? OTROS))
-      return gs.size > 1 ? 'mixto' : [...gs][0]
-    }
-    const n = new Map<string, number>()
-    for (const s of spaces) n.set(clase(s), (n.get(clase(s)) ?? 0) + 1)
-    const grupos = [...new Set(Object.values(p.gruposPorCd ?? {}))].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b))
-    const pal = new Map(grupos.map((g, i) => [g, `var(--cat-${(i % 7) + 1})`]))
-    const C: Record<string, string> = { pv: 'var(--cat-pv)', na: 'var(--fill)', mixto: 'var(--ink-tertiary)', [OTROS]: 'var(--cat-out)' }
+    // el grupo de personal de cada espacio sale de su «CD Directivo» (Params.gruposPorCd); dos grupos o un tipo de uso
+    // común (Params.compartidosPorNombre): «Compartidos». La misma regla que el desglose de la pestaña «Empleados».
+    const pal = paletaGrupos(spaces, p)
     return {
-      color: (s) => pal.get(clase(s)) ?? C[clase(s)] ?? 'var(--cat-out)',
+      color: (s) => colorGrupo(grupoDeEspacio(s, p), pal),
       titulo: 'Grupo · por CD Directivo del espacio',
-      nota: grupos.length ? undefined : 'Sin grupos: define qué CD Directivo es de cada grupo en los parámetros.',
+      nota: pal.size ? undefined : 'Sin grupos: define qué CD Directivo es de cada grupo en los parámetros.',
       leyenda: [
         ...[...pal.entries()].map(([g, c]) => ({ clave: g, etiqueta: g, color: c })),
-        { clave: OTROS, etiqueta: 'Otros', color: C[OTROS] },
-        { clave: 'mixto', etiqueta: 'Mixto (varios grupos)', color: C.mixto },
-        { clave: 'pv', etiqueta: 'Por validar', color: C.pv },
-        { clave: 'na', etiqueta: 'Sin grupo (no aplica)', color: C.na },
+        { clave: OTROS_CD, etiqueta: 'Otros', color: COLOR_GRUPO_ESPECIAL[OTROS_CD] },
+        { clave: COMPARTIDOS, etiqueta: 'Compartidos', color: COLOR_GRUPO_ESPECIAL[COMPARTIDOS] },
+        { clave: CD_POR_VALIDAR, etiqueta: 'Por validar', color: COLOR_GRUPO_ESPECIAL[CD_POR_VALIDAR] },
+        { clave: CD_NO_APLICA, etiqueta: 'Sin grupo (no aplica)', color: COLOR_GRUPO_ESPECIAL[CD_NO_APLICA] },
       ],
     }
   }

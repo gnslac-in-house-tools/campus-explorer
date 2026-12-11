@@ -66,7 +66,7 @@ describe('salas y booths', () => {
 })
 
 describe('color por grupo', () => {
-  it('sale del CD Directivo; dos grupos es «Mixto», sin regla es «Otros»', () => {
+  it('sale del CD Directivo; dos grupos es «Compartidos», sin regla es «Otros»', () => {
     const p = cloneParams(DEFAULTS)
     p.gruposPorCd = { 'Prof A': 'Profesores', 'Adm A': 'Administrativos', 'Adm B': 'Administrativos' }
     const q = prepare(

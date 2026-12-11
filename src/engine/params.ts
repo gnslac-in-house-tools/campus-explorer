@@ -65,6 +65,8 @@ export interface Params {
   tamanoSalas: [number, number]
   /** Grupo de personal de cada valor de «CD Directivo» (color por grupo). Un valor que no está aquí es «Otros». */
   gruposPorCd: Record<string, string>
+  /** Tipos de espacio («Nombre») que son de todos los grupos: en el desglose por grupo y en el color «Grupo» van a «Compartidos». */
+  compartidosPorNombre: string[]
   /** Pestaña «Recorridos»: velocidad, minutos por nivel, servicios sin punto propio y la simulación. */
   recorridos: ParamsRecorridos
 }
@@ -141,6 +143,7 @@ export const DEFAULTS: Params = {
   edificiosUnidos: [],
   tamanoSalas: [4, 8],
   gruposPorCd: {},
+  compartidosPorNombre: ['Sala de juntas'],
   recorridos: RECORRIDOS_DEFAULT,
 }
 

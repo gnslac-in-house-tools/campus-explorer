@@ -405,6 +405,11 @@ function Agrupaciones() {
           ))}
         </div>
       </div>
+      <ListaTexto
+        etiqueta="Tipos de espacio de todos los grupos («Compartidos» en el color «Grupo» y en «Empleados»; separa con comas)"
+        valor={p.compartidosPorNombre ?? []}
+        onChange={(v) => setParams((x) => void (x.compartidosPorNombre = v))}
+      />
     </Bloque>
   )
 }
