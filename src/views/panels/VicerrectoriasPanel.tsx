@@ -6,12 +6,12 @@ import { useVista } from '../../state/derived.ts'
 import { useApp } from '../../state/store.ts'
 import { fmt, pct, ratio } from '../../engine/format.ts'
 import { SIN_GRUPO, porEquipo, estadoPpp, type FilaEquipo, type NivelEquipo } from '../../engine/metrics.ts'
-import { paletaVicerrectorias } from '../colors.ts'
+import { colorFijoGrupo, paletaVicerrectorias } from '../colors.ts'
 import { BotonIcono, Icon, Section, Segmented, Selector } from '../controls.tsx'
 
 type Orden = 'personas' | 'area' | 'puestos' | 'dens' | 'ppp' | 'flot' | 'colab' | 'edif' | 'pv' | 'nombre'
 
-/** Los dos grupos con más personas llevan color; el resto se junta en «Otros grupos». */
+/** Los dos grupos con más personas llevan color (el suyo si es un grupo conocido); el resto se junta en «Otros grupos». */
 const COLOR_GRUPO = ['var(--grp-1)', 'var(--grp-2)']
 const COLOR_OTROS = 'var(--ink-tertiary)'
 const etiquetaGrupo = (g: string) => g || SIN_GRUPO
@@ -20,7 +20,7 @@ interface Tramo { nombre: string; n: number; color: string }
 
 /** Personas de una fila por grupo: los dos principales (en el orden global) y «Otros grupos». */
 function tramos(grupos: Record<string, number>, principales: string[]): Tramo[] {
-  const out: Tramo[] = principales.map((g, i) => ({ nombre: etiquetaGrupo(g), n: grupos[g] ?? 0, color: COLOR_GRUPO[i] }))
+  const out: Tramo[] = principales.map((g, i) => ({ nombre: etiquetaGrupo(g), n: grupos[g] ?? 0, color: colorFijoGrupo(g) ?? COLOR_GRUPO[i] }))
   const otros = Object.entries(grupos).filter(([g]) => !principales.includes(g)).reduce((t, [, n]) => t + n, 0)
   if (otros) out.push({ nombre: 'Otros grupos', n: otros, color: COLOR_OTROS })
   return out.filter((t) => t.n > 0)

@@ -3,7 +3,7 @@ import { DEFAULTS, cloneParams, edificioUnido } from './params.ts'
 import { prepare } from './prepare.ts'
 import { agregados, conteoSalas, kpis } from './metrics.ts'
 import { espaciosDeConteo } from './datos/capas.ts'
-import { esquema } from '../views/colors.ts'
+import { colorFijoGrupo, esquema, paletaGrupos } from '../views/colors.ts'
 import type { Dataset, RawPerson, RawSpace } from './types.ts'
 
 const espacio = (guid: string, edificio: string, nivel: string, extra: Record<string, string> = {}): RawSpace => ({
@@ -81,10 +81,24 @@ describe('color por grupo', () => {
       p,
     )
     const e = esquema('grupo', q.spaces, q.people, p)
-    expect(q.spaces.map((s) => e.color(s))).toEqual(['var(--cat-1)', 'var(--cat-2)', 'var(--ink-tertiary)', 'var(--cat-out)', 'var(--cat-pv)', 'var(--cat-1)'])
-    // el grupo con más espacios toma el primer color
+    // los grupos conocidos tienen su propio tono (lima, rojo, morado), aparte de los de las categorías
+    expect(q.spaces.map((s) => e.color(s))).toEqual(['var(--grupo-2)', 'var(--grupo-1)', 'var(--ink-tertiary)', 'var(--cat-out)', 'var(--cat-pv)', 'var(--grupo-2)'])
+    // la leyenda va del grupo con más espacios al de menos
     expect(e.leyenda.map((l) => l.etiqueta).slice(0, 2)).toEqual(['Profesores', 'Administrativos'])
     p.gruposPorCd = { 'Adm A': 'Administrativos', 'Prof A': 'Profesores' }
     expect(esquema('grupo', q.spaces, q.people, p).leyenda[0].etiqueta).toBe('Profesores')
+  })
+
+  it('el color sigue al grupo, no a su tamaño; uno desconocido toma un tono libre de grupo', () => {
+    expect(colorFijoGrupo('Administrativos')).toBe('var(--grupo-1)')
+    expect(colorFijoGrupo('PROFESORES')).toBe('var(--grupo-2)')
+    expect(colorFijoGrupo('Académico Administrativo')).toBe('var(--grupo-3)')
+    expect(colorFijoGrupo('Investigadores')).toBeUndefined()
+    const p = cloneParams(DEFAULTS)
+    p.gruposPorCd = { 'Adm A': 'Administrativos', 'Inv A': 'Investigadores' }
+    const q = prepare(datos([espacio('a', 'T', 'N1', { 'CD Directivo': 'Inv A' }), espacio('b', 'T', 'N1', { 'CD Directivo': 'Inv A' })]), p)
+    const pal = paletaGrupos(q.spaces, p)
+    expect(pal.get('Administrativos')).toBe('var(--grupo-1)')
+    expect(pal.get('Investigadores')).toBe('var(--grupo-2)')
   })
 })

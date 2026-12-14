@@ -192,6 +192,11 @@
   --cat-6: light-dark(#008a17, #0aac23); /* Especializado */
   --cat-7: light-dark(#6a4ce2, #9887ef); /* Soporte */
   --cat-pv: light-dark(#c7c7cc, #636366); /* Por validar: estado, no categoría */
+  /* grupos de personal («Color: Grupo»): tonos propios, separados de los de categoría (ΔE OKLab ≥ 11 contra el más
+     cercano); validados con validate_palette.js en claro y oscuro */
+  --grupo-1: light-dark(#93c01f, #96c63a); /* Administrativos: lima */
+  --grupo-2: light-dark(#b71c1c, #cf3434); /* Profesores: rojo */
+  --grupo-3: light-dark(#9c1f9a, #b04fc8); /* Académico Administrativo: morado */
   --cat-out: light-dark(#8e8e93, #48484a); /* Fuera de análisis */
 
   /* secuencial (una sola tinta, de claro a oscuro): heatmap edificio × nivel */

@@ -91,8 +91,25 @@ export const COLOR_GRUPO_ESPECIAL: Record<string, string> = {
 }
 
 /**
- * Un tono por grupo de personal (Params.gruposPorCd): el grupo con más espacios toma el primero (como el comparador de
- * equipos, que colorea por tamaño). La comparten el color «Grupo» y el desglose de «Empleados».
+ * Tonos propios de los grupos de personal (--grupo-1…3 en tokens.css: lima, rojo, morado), aparte de los 7 de las
+ * categorías para que «Color: Grupo» no se confunda con «Color: Categoría». Los grupos conocidos tienen el suyo fijo:
+ * el color sigue al grupo, no a su tamaño.
+ */
+const TONOS_GRUPO = ['var(--grupo-1)', 'var(--grupo-2)', 'var(--grupo-3)']
+const GRUPOS_FIJOS: [RegExp, string][] = [
+  [/^academicos?[\s-]+administrativos?$/, TONOS_GRUPO[2]],
+  [/^administrativos?$/, TONOS_GRUPO[0]],
+  [/^profesor(es)?$/, TONOS_GRUPO[1]],
+]
+const plegarGrupo = (g: string) => g.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
+
+/** El tono fijo de un grupo de personal conocido (Administrativos, Profesores, Académico Administrativo). */
+export const colorFijoGrupo = (g: string): string | undefined => GRUPOS_FIJOS.find(([re]) => re.test(plegarGrupo(g)))?.[1]
+
+/**
+ * Un tono por grupo de personal (Params.gruposPorCd). Los conocidos llevan el suyo (colorFijoGrupo); los demás, del
+ * grupo con más espacios al de menos, toman los tonos de grupo que quedan libres y luego los de categoría.
+ * La comparten el color «Grupo», el desglose de «Empleados» y el comparador de equipos.
  */
 export function paletaGrupos(spaces: Space[], p: Params): Map<string, string> {
   const n = new Map<string, number>()
@@ -101,7 +118,16 @@ export function paletaGrupos(spaces: Space[], p: Params): Map<string, string> {
     n.set(g, (n.get(g) ?? 0) + 1)
   }
   const grupos = [...new Set(Object.values(p.gruposPorCd ?? {}))].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b))
-  return new Map(grupos.map((g, i) => [g, `var(--cat-${(i % 7) + 1})`]))
+  const pal = new Map<string, string>()
+  for (const g of grupos) {
+    const c = colorFijoGrupo(g)
+    if (c) pal.set(g, c)
+  }
+  const usados = new Set(pal.values())
+  const libres = [...TONOS_GRUPO.filter((c) => !usados.has(c)), ...Array.from({ length: 7 }, (_, i) => `var(--cat-${i + 1})`)]
+  let i = 0
+  for (const g of grupos) if (!pal.has(g)) pal.set(g, libres[i++ % libres.length])
+  return pal
 }
 
 export const colorGrupo = (g: string, pal: Map<string, string>): string => pal.get(g) ?? COLOR_GRUPO_ESPECIAL[g] ?? 'var(--cat-out)'
