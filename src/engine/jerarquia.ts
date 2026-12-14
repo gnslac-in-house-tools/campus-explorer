@@ -1,11 +1,11 @@
 // Árbol de dos niveles para los Stats (como el «drill» de Power BI): Categoría › Tipo de espacio,
-// Vicerrectoría › Dirección y Edificio › Nivel. Cada nodo lleva área (m²), personas y puestos; el % se calcula en
+// Vicerrectoría › Dirección, Edificio › Nivel y Grupo › Tipo de espacio. Cada nodo lleva área (m²), personas y puestos; el % se calcula en
 // la vista contra el total de sus hermanos. Puro: espacios y personas entran, nodos salen.
 import { nivelesVisibles, personasVisibles } from './metrics.ts'
 import { nivelDePersona } from './prepare.ts'
 import type { Person, Space } from './types.ts'
 
-export type Dim = 'espacio' | 'organizacion' | 'edificio'
+export type Dim = 'espacio' | 'organizacion' | 'edificio' | 'grupo'
 
 export const SIN_DATO = 'Sin dato'
 /** Vicerrectorías y direcciones de un espacio para filtrar y agrupar («Sin dato» si el campo viene vacío). */
@@ -23,10 +23,15 @@ export interface Nodo {
   hijos: Nodo[]
 }
 
+/** Nombre de grupo comparable: sin acentos, mayúsculas ni plural («ADMINISTRATIVO» = «Administrativos»). */
+const llaveGrupo = (g: string) =>
+  g.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim().split(/\s+/).map((w) => w.replace(/(es|s)$/, '')).join(' ')
+
 /** Hasta dónde se reparte un espacio entre padres e hijos: [padre, hijo, peso]. */
 function partes(dim: Dim, s: Space): [string, string, number][] {
   if (dim === 'espacio') return [[s.categoria, s.nombre || SIN_DATO, 1]]
   if (dim === 'edificio') return [[s.edificio, s.nivel || SIN_DATO, 1]]
+  if (dim === 'grupo') return [[s.grupoPersonal, s.nombre || SIN_DATO, 1]]
   // un espacio de varias vicerrectorías o direcciones se reparte en partes iguales: así el treemap suma el total
   const vs = vrTok(s)
   const ds = dirTok(s)
@@ -38,7 +43,8 @@ function partes(dim: Dim, s: Space): [string, string, number][] {
  * Nodos de la jerarquía con sus hijos. `spaces` ya viene filtrado por todo lo demás (no por esta jerarquía);
  * `grupos` limita a las personas de esos grupos. Una persona cuenta si su nivel tiene espacios visibles. En
  * Vicerrectoría › Dirección cuenta en la de su fila de la capa «Empleados»; en Edificio › Nivel, en su nivel; en
- * Categoría › Tipo de espacio, en el de su espacio si se conoce (granular) y si no en «Sin dato».
+ * Categoría › Tipo de espacio, en el de su espacio si se conoce (granular) y si no en «Sin dato»; en Grupo › Tipo de
+ * espacio, en su grupo (la sub-rama de su fila) y en el tipo de su espacio si se conoce.
  */
 export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<string>): Nodo[] {
   const P = new Map<string, Nodo & { m: Map<string, Nodo> }>()
@@ -66,6 +72,9 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
       b.puestos += s.puestos * w
     }
   }
+  // el grupo de una persona (la sub-rama de su fila) se escribe a veces distinto que el del espacio: se junta con él
+  const grupoEspacio = new Map<string, string>()
+  if (dim === 'grupo') for (const s of spaces) grupoEspacio.set(llaveGrupo(s.grupoPersonal), s.grupoPersonal)
   // una persona cuenta si su nivel tiene espacios visibles (ver personasVisibles), una sola vez
   const niveles = nivelesVisibles(spaces)
   for (const x of personasVisibles(spaces, people, grupos, niveles)) {
@@ -75,6 +84,8 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
         ? [x.vicerrectoria || SIN_DATO, x.direccion || SIN_DATO]
         : dim === 'edificio'
         ? [s.edificio, s.nivel || SIN_DATO]
+        : dim === 'grupo'
+        ? [x.grupo ? (grupoEspacio.get(llaveGrupo(x.grupo)) ?? x.grupo) : SIN_DATO, x.sp?.nombre || SIN_DATO]
         : x.sp
         ? [x.sp.categoria, x.sp.nombre || SIN_DATO]
         : [SIN_DATO, SIN_DATO]

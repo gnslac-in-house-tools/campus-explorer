@@ -10,6 +10,7 @@ export const PAR: Record<Dim, [FiltroKey, FiltroKey]> = {
   espacio: ['categoria', 'tipo'],
   organizacion: ['vicerrectoria', 'direccion'],
   edificio: ['edificio', 'nivel'],
+  grupo: ['grupoEsp', 'grupoTipo'],
 }
 
 const padreDe = (k: string) => k.slice(0, k.indexOf('|'))

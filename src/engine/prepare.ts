@@ -5,6 +5,7 @@ import { pointInPolygon, polygonArea, trisCentroid } from './geometry.ts'
 import type { Building, Dataset, Person, RawSpace, Space } from './types.ts'
 import type { Planta } from '../io/plantas.ts'
 import { ligarAreaUtil, type AreaUtilLigada } from './areaUtil.ts'
+import { grupoDeEspacio } from './ocupacion.ts'
 
 export interface Prepared {
   spaces: Space[]
@@ -180,6 +181,7 @@ export function prepare(d: Dataset, p: Params): Prepared {
       vrT: tokens(vicerrectoria),
       dirT: tokens(direccion),
       cdDirectivo: a['CD Directivo'] ?? '',
+      grupoPersonal: grupoDeEspacio({ cdDirectivo: a['CD Directivo'] ?? '', nombre }, p),
       reservable: a['Reservable'] ?? '',
       validacion: pv ? 'Por validar' : 'Completo',
       motivos,

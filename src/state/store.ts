@@ -29,15 +29,16 @@ export type ColorBy = 'categoria' | 'edificio' | 'vicerrectoria' | 'direccion' |
 /** dividida: plantas a la izquierda y 3D a la derecha. */
 export type Vista = 'dividida' | '3d' | 'planta'
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */
-export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrectoria' | 'direccion' | 'grupo' | 'tipologia' | 'reservable' | 'validacion'
-/** Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel. */
-export type StatsDim = 'espacio' | 'organizacion' | 'edificio'
+/** grupo: personas del grupo en el nivel; grupoEsp y grupoTipo: el grupo de personal del espacio y «grupo|tipo» (Stats por grupo). */
+export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrectoria' | 'direccion' | 'grupo' | 'grupoEsp' | 'grupoTipo' | 'tipologia' | 'reservable' | 'validacion'
+/** Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel, Grupo › Tipo de espacio. */
+export type StatsDim = 'espacio' | 'organizacion' | 'edificio' | 'grupo'
 export type StatsGrafica = 'treemap' | 'donut' | 'barras'
 export type StatsMedida = 'area' | 'personas'
 /** Nodo elegido en el árbol de la ventana de datos. */
 export type NodoDatos = { tipo: 'madre' | 'rama' | 'subrama'; id: string }
 
-const FILTROS_VACIOS: Record<FiltroKey, string[]> = { edificio: [], nivel: [], categoria: [], tipo: [], vicerrectoria: [], direccion: [], grupo: [], tipologia: [], reservable: [], validacion: [] }
+export const FILTROS_VACIOS: Record<FiltroKey, string[]> = { edificio: [], nivel: [], categoria: [], tipo: [], vicerrectoria: [], direccion: [], grupo: [], grupoEsp: [], grupoTipo: [], tipologia: [], reservable: [], validacion: [] }
 
 /** El edificio en foco: hay exactamente un edificio en el filtro. Sin foco se ve el conjunto. */
 export const edificioFoco = (f: Record<FiltroKey, string[]>): string | null => (f.edificio.length === 1 ? f.edificio[0] : null)
@@ -534,7 +535,8 @@ export const useApp = create<State>((set, get) => {
     alInicio() {
       set({ filtros: FILTROS_VACIOS, busqueda: '', leyendaFiltro: null, planta: { edificio: null, nivel: null } })
     },
-    set: (s) => set(s),
+    // elegir «Color: Grupo» lleva las Stats a la jerarquía Grupo (el resto de los colores no las mueve)
+    set: (s) => set((prev) => (s.colorBy === 'grupo' && prev.colorBy !== 'grupo' ? { ...s, stats: { ...(s.stats ?? prev.stats), dim: 'grupo', expandir: false } } : s)),
   }
 })
 

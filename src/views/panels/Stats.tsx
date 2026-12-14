@@ -1,5 +1,5 @@
-// Stats gráficos con «drill» como en Power BI. Tres jerarquías (Categoría › Tipo de espacio, Vicerrectoría ›
-// Dirección, Edificio › Nivel), tres gráficas (treemap, donut, barras) y, en cada elemento, área (m²), % del área y
+// Stats gráficos con «drill» como en Power BI. Cuatro jerarquías (Categoría › Tipo de espacio, Vicerrectoría ›
+// Dirección, Edificio › Nivel, Grupo › Tipo de espacio; esta última la abre también «Color: Grupo»), tres gráficas (treemap, donut, barras) y, en cada elemento, área (m²), % del área y
 // personas. Clic en un elemento: entra a él (y filtra todo el tablero); ↑ sube un nivel; ⇊ muestra todo el siguiente
 // nivel a la vez. Ctrl/⌘ + clic: suma o quita el elemento sin entrar (filtro cruzado).
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from 'react'
@@ -7,9 +7,10 @@ import { useApp, type StatsDim, type StatsGrafica, type StatsMedida } from '../.
 import { pasa, useVista } from '../../state/derived.ts'
 import { PAR, estadoPadre, padreEnFoco, toggleHijo, togglePadre } from '../../state/seleccion.ts'
 import { arbol, SIN_DATO, type Nodo } from '../../engine/jerarquia.ts'
+import { CD_NO_APLICA } from '../../engine/ocupacion.ts'
 import { fmt } from '../../engine/format.ts'
 import { ordenEdificios, ordenNivel } from '../../engine/params.ts'
-import { catVar, edificioVar, nombreEdificio, ordenCategoria, paletaVicerrectorias } from '../colors.ts'
+import { catVar, colorGrupo, edificioVar, nombreEdificio, ordenCategoria, paletaGrupos, paletaVicerrectorias } from '../colors.ts'
 import { BotonIcono, Icon, Segmented } from '../controls.tsx'
 import { useEncuadre } from '../scene/Viewport3D.tsx'
 
@@ -17,6 +18,7 @@ const DIMS: { value: StatsDim; label: string; padre: string; hijo: string; todos
   { value: 'espacio', label: 'Tipo de espacio', padre: 'Categoría', hijo: 'Tipo de espacio', todos: 'Todas las categorías' },
   { value: 'organizacion', label: 'Vicerrectoría', padre: 'Vicerrectoría', hijo: 'Dirección', todos: 'Todas las vicerrectorías' },
   { value: 'edificio', label: 'Edificio', padre: 'Edificio', hijo: 'Nivel', todos: 'Todos los edificios' },
+  { value: 'grupo', label: 'Grupo', padre: 'Grupo', hijo: 'Tipo de espacio', todos: 'Todos los grupos' },
 ]
 
 /** Un elemento de la gráfica: un nodo con su color, si está elegido y si se atenúa. */
@@ -53,6 +55,9 @@ export function Stats() {
   }, [v.pr, v.grupos, f, q, soloVer, st.dim, pk, hk])
 
   const pal = useMemo(() => paletaVicerrectorias(v.pr.people), [v.pr])
+  const params = useApp((s) => s.params)
+  // los mismos tonos que «Color: Grupo» y «Ocupación por grupo»
+  const palGrupos = useMemo(() => paletaGrupos(v.pr.spaces, params), [v.pr, params])
   const etiquetaNivel = useMemo(() => {
     const m = new Map<string, string>()
     for (const s of v.pr.spaces) if (s.nivelEtiqueta !== s.nivel) m.set(`${s.edificio}|${s.nivel}`, `${s.nivel} · ${s.nivelEtiqueta}`)
@@ -60,8 +65,8 @@ export function Stats() {
   }, [v.pr])
 
   const colorPadre = (p: string) =>
-    st.dim === 'espacio' ? catVar(p) : st.dim === 'edificio' ? edificioVar(p) : p === SIN_DATO || p === 'Por validar' ? 'var(--cat-pv)' : (pal.get(p) ?? 'var(--cat-out)')
-  const etiquetaPadre = (p: string) => (st.dim === 'edificio' ? nombreEdificio(p) : p)
+    st.dim === 'espacio' ? catVar(p) : st.dim === 'edificio' ? edificioVar(p) : st.dim === 'grupo' ? (p === SIN_DATO ? 'var(--cat-pv)' : colorGrupo(p, palGrupos)) : p === SIN_DATO || p === 'Por validar' ? 'var(--cat-pv)' : (pal.get(p) ?? 'var(--cat-out)')
+  const etiquetaPadre = (p: string) => (st.dim === 'edificio' ? nombreEdificio(p) : st.dim === 'grupo' && p === CD_NO_APLICA ? 'Sin grupo (no aplica)' : p)
   const etiquetaHijo = (n: Nodo) => (st.dim === 'edificio' ? (etiquetaNivel.get(n.key) ?? n.nombre) : n.nombre)
   const ordenPadres = (a: Nodo, b: Nodo) =>
     st.dim === 'espacio'
@@ -102,7 +107,7 @@ export function Stats() {
     })
     // las funciones de arriba dependen solo de lo listado
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodos, nivel, nodoFoco, f, st.dim, st.medida, pal, etiquetaNivel])
+  }, [nodos, nivel, nodoFoco, f, st.dim, st.medida, pal, palGrupos, etiquetaNivel])
 
   const total = marcas.reduce((t, m) => ({ area: t.area + m.n.area, personas: t.personas + m.n.personas, puestos: t.puestos + m.n.puestos }), { area: 0, personas: 0, puestos: 0 })
 

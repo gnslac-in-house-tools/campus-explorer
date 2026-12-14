@@ -6,7 +6,7 @@ import type { Params } from '../engine/params.ts'
 import type { Dataset, Space } from '../engine/types.ts'
 import { espaciosDeConteo } from '../engine/datos/capas.ts'
 import type { EspacioConteo } from '../engine/datos/ligaConteo.ts'
-import { dirTok, vrTok } from '../engine/jerarquia.ts'
+import { SIN_DATO, dirTok, vrTok } from '../engine/jerarquia.ts'
 import { esquema, registrarEdificios } from '../views/colors.ts'
 import { padreEnFoco } from './seleccion.ts'
 import { useApp, type FiltroKey } from './store.ts'
@@ -70,6 +70,7 @@ export function pasa(
     t('nivel', (v) => v.includes(s.nivel)) &&
     par('categoria', 'tipo', [s.categoria], [s.nombre]) &&
     par('vicerrectoria', 'direccion', vrTok(s), dirTok(s)) &&
+    par('grupoEsp', 'grupoTipo', [s.grupoPersonal], [s.nombre || SIN_DATO]) &&
     t('tipologia', (v) => v.includes(s.tipologia)) &&
     t('reservable', (v) => v.includes(s.reservable || 'Sin dato')) &&
     t('validacion', (v) => v.includes(s.validacion)) &&

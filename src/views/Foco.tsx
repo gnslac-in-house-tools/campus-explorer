@@ -21,6 +21,7 @@ export function useAlcance(): { titulo: string; detalle: string } | null {
   if (f.categoria.length || f.tipo.length) partes.push(lista([...f.categoria, ...f.tipo.map(hijo)]))
   if (f.vicerrectoria.length || f.direccion.length) partes.push(lista([...f.vicerrectoria, ...f.direccion.map(hijo)]))
   if (f.grupo.length) partes.push(lista(f.grupo))
+  if (f.grupoEsp.length || f.grupoTipo.length) partes.push(lista([...f.grupoEsp, ...f.grupoTipo.map(hijo)]))
   if (f.tipologia.length) partes.push(lista(f.tipologia))
   if (f.reservable.length) partes.push(`reservable: ${lista(f.reservable)}`)
   if (f.validacion.length) partes.push(lista(f.validacion))

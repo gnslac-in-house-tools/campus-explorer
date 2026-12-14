@@ -99,6 +99,8 @@ export interface Space {
   vrT: string[]
   dirT: string[]
   cdDirectivo: string
+  /** Grupo de personal del espacio por su CD Directivo (ver grupoDeEspacio): el de «Color: Grupo» y las Stats por grupo. */
+  grupoPersonal: string
   reservable: string
   validacion: 'Completo' | 'Por validar'
   motivos: string[]

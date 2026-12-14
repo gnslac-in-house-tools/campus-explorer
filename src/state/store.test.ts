@@ -3,7 +3,7 @@ import { carpetaEnMemoria } from '../io/carpetaMemoria.ts'
 import { cargarProyecto } from '../io/proyectoArchivo.ts'
 import { DEFAULTS } from '../engine/params.ts'
 import { useProyecto } from './proyecto.ts'
-import { conCapas, recalcularCapas, useApp, type FiltroKey } from './store.ts'
+import { FILTROS_VACIOS, conCapas, recalcularCapas, useApp, type FiltroKey } from './store.ts'
 import { proyectoVacio } from '../engine/datos/proyecto.ts'
 import { pasa } from './derived.ts'
 import type { Space } from '../engine/types.ts'
@@ -167,7 +167,7 @@ describe('capa «Empleados» en el tablero', () => {
 })
 
 describe('filtro «grupo»', () => {
-  const vacios: Record<FiltroKey, string[]> = { edificio: [], nivel: [], categoria: [], tipo: [], vicerrectoria: [], direccion: [], grupo: [], tipologia: [], reservable: [], validacion: [] }
+  const vacios: Record<FiltroKey, string[]> = { ...FILTROS_VACIOS }
   const sp = (gruposNivel: string[]) =>
     ({ validacion: 'Completo', edificio: 'T', nivel: 'N1', categoria: 'C', nombre: 'N', vrT: [], dirT: [], tipologia: 'X', reservable: '', texto: '', gruposNivel }) as unknown as Space
   it('pasa el espacio cuyo nivel tiene personas del grupo', () => {
@@ -195,5 +195,19 @@ describe('alInicio (Esc)', () => {
     expect(d.busqueda).toBe('')
     expect(d.leyendaFiltro).toBeNull()
     expect(d.planta).toEqual({ edificio: null, nivel: null })
+  })
+})
+
+describe('Color «Grupo» y Stats', () => {
+  it('elegir el color por grupo pone las Stats en la jerarquía Grupo; los demás colores no las mueven', () => {
+    const s = useApp.getState()
+    s.set({ colorBy: 'categoria', stats: { ...s.stats, dim: 'edificio', expandir: true } })
+    useApp.getState().set({ colorBy: 'grupo' })
+    expect(useApp.getState().stats).toMatchObject({ dim: 'grupo', expandir: false })
+    useApp.getState().set({ stats: { ...useApp.getState().stats, dim: 'espacio' } })
+    useApp.getState().set({ colorBy: 'grupo' })
+    expect(useApp.getState().stats.dim).toBe('espacio')
+    useApp.getState().set({ colorBy: 'vicerrectoria' })
+    expect(useApp.getState().stats.dim).toBe('espacio')
   })
 })

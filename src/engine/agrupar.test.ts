@@ -5,6 +5,13 @@ import { agregados, conteoSalas, kpis } from './metrics.ts'
 import { espaciosDeConteo } from './datos/capas.ts'
 import { colorFijoGrupo, esquema, paletaGrupos } from '../views/colors.ts'
 import type { Dataset, RawPerson, RawSpace } from './types.ts'
+import { arbol, SIN_DATO } from './jerarquia.ts'
+import { COMPARTIDOS } from './ocupacion.ts'
+import { pasa } from '../state/derived.ts'
+import { PAR } from '../state/seleccion.ts'
+import { FILTROS_VACIOS, type FiltroKey } from '../state/store.ts'
+
+const FILTROS_VACIOS_TEST: Record<FiltroKey, string[]> = { ...FILTROS_VACIOS }
 
 const espacio = (guid: string, edificio: string, nivel: string, extra: Record<string, string> = {}): RawSpace => ({
   guid, layer: '', attrs: { ID: guid, Edificio: edificio, Nivel: nivel, Nombre: 'Oficina individual', Categoría: 'Trabajo individual', ...extra },
@@ -100,5 +107,47 @@ describe('color por grupo', () => {
     const pal = paletaGrupos(q.spaces, p)
     expect(pal.get('Administrativos')).toBe('var(--grupo-1)')
     expect(pal.get('Investigadores')).toBe('var(--grupo-2)')
+  })
+})
+
+describe('stats por grupo', () => {
+  it('cada espacio sabe su grupo de personal; el árbol va de Grupo a Tipo de espacio', () => {
+    const p = cloneParams(DEFAULTS)
+    p.gruposPorCd = { 'Prof A': 'Profesores', 'Adm A': 'Administrativos' }
+    const q = prepare(
+      datos(
+        [
+          espacio('a', 'T', 'N1', { 'CD Directivo': 'Prof A' }),
+          espacio('b', 'T', 'N1', { 'CD Directivo': 'Prof A', Nombre: 'Oficina doble' }),
+          espacio('c', 'T', 'N1', { 'CD Directivo': 'Adm A' }),
+          espacio('d', 'T', 'N1', { 'CD Directivo': 'Prof A, Adm A' }),
+        ],
+        [{ ...persona('x', 'T', 'N1'), grupo: 'Profesores' }, { ...persona('y', 'T', 'N1'), grupo: '' }, { ...persona('z', 'T', 'N1'), grupo: 'ADMINISTRATIVO' }],
+      ),
+      p,
+    )
+    expect(q.spaces.map((s) => s.grupoPersonal)).toEqual(['Profesores', 'Profesores', 'Administrativos', COMPARTIDOS])
+    const nodos = arbol('grupo', q.spaces, q.people)
+    const prof = nodos.find((n) => n.key === 'Profesores')!
+    expect(prof.area).toBe(20)
+    // la persona de Profesores sin espacio conocido cuenta en su grupo, en «Sin dato»
+    expect(prof.hijos.map((h) => h.key).sort()).toEqual(['Profesores|Oficina doble', 'Profesores|Oficina individual', `Profesores|${SIN_DATO}`])
+    expect(prof.personas).toBe(1)
+    expect(nodos.find((n) => n.key === SIN_DATO)?.personas).toBe(1)
+    expect(nodos.find((n) => n.key === COMPARTIDOS)?.area).toBe(10)
+    // el grupo de la persona (la sub-rama, «ADMINISTRATIVO») se junta con el del espacio («Administrativos»)
+    expect(nodos.find((n) => n.key === 'Administrativos')?.personas).toBe(1)
+    expect(nodos.some((n) => n.key === 'ADMINISTRATIVO')).toBe(false)
+  })
+
+  it('el filtro de la jerarquía deja los espacios del grupo o de un tipo dentro de él', () => {
+    const p = cloneParams(DEFAULTS)
+    p.gruposPorCd = { 'Prof A': 'Profesores' }
+    const q = prepare(datos([espacio('a', 'T', 'N1', { 'CD Directivo': 'Prof A' }), espacio('b', 'T', 'N1', { 'CD Directivo': 'Prof A', Nombre: 'Oficina doble' })]), p)
+    const f = { ...FILTROS_VACIOS_TEST, grupoEsp: ['Profesores'] }
+    expect(q.spaces.filter((s) => pasa(s, f, '', false)).map((s) => s.guid)).toEqual(['a', 'b'])
+    const g = { ...FILTROS_VACIOS_TEST, grupoTipo: ['Profesores|Oficina doble'] }
+    expect(q.spaces.filter((s) => pasa(s, g, '', false)).map((s) => s.guid)).toEqual(['b'])
+    expect(PAR.grupo).toEqual(['grupoEsp', 'grupoTipo'])
   })
 })
