@@ -5,7 +5,7 @@ import { agregados, conteoSalas, kpis } from './metrics.ts'
 import { espaciosDeConteo } from './datos/capas.ts'
 import { colorFijoGrupo, esquema, paletaGrupos } from '../views/colors.ts'
 import type { Dataset, RawPerson, RawSpace } from './types.ts'
-import { arbol, SIN_DATO } from './jerarquia.ts'
+import { arbol, arbolPor, SIN_DATO } from './jerarquia.ts'
 import { COMPARTIDOS } from './ocupacion.ts'
 import { pasa } from '../state/derived.ts'
 import { PAR } from '../state/seleccion.ts'
@@ -149,5 +149,23 @@ describe('stats por grupo', () => {
     const g = { ...FILTROS_VACIOS_TEST, grupoTipo: ['Profesores|Oficina doble'] }
     expect(q.spaces.filter((s) => pasa(s, g, '', false)).map((s) => s.guid)).toEqual(['b'])
     expect(PAR.grupo).toEqual(['grupoEsp', 'grupoTipo'])
+  })
+})
+
+describe('stats por la leyenda del color', () => {
+  it('arbolPor agrupa espacios y personas con cualquier clasificación', () => {
+    const q = prepare(datos([espacio('a', 'T', 'N1'), espacio('b', 'T', 'N1', { Nombre: 'Oficina doble' }), espacio('c', 'T', 'N2')], [persona('x', 'T', 'N1')]), DEFAULTS)
+    const nodos = arbolPor(
+      q.spaces,
+      q.people,
+      undefined,
+      (s) => [[s.nivel === 'N1' ? 'Uno' : 'Dos', s.nombre, 1]],
+      (_x, s) => [s.nivel === 'N1' ? 'Uno' : 'Dos', SIN_DATO],
+    )
+    const uno = nodos.find((n) => n.key === 'Uno')!
+    expect(uno.area).toBe(20)
+    expect(uno.personas).toBe(1)
+    expect(uno.hijos.map((h) => h.key).sort()).toEqual(['Uno|Oficina doble', 'Uno|Oficina individual', `Uno|${SIN_DATO}`])
+    expect(nodos.find((n) => n.key === 'Dos')?.area).toBe(10)
   })
 })

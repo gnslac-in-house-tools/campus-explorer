@@ -3,7 +3,7 @@ import { carpetaEnMemoria } from '../io/carpetaMemoria.ts'
 import { cargarProyecto } from '../io/proyectoArchivo.ts'
 import { DEFAULTS } from '../engine/params.ts'
 import { useProyecto } from './proyecto.ts'
-import { FILTROS_VACIOS, conCapas, recalcularCapas, useApp, type FiltroKey } from './store.ts'
+import { FILTROS_VACIOS, conCapas, recalcularCapas, useApp, type ColorBy, type FiltroKey, type StatsDim } from './store.ts'
 import { proyectoVacio } from '../engine/datos/proyecto.ts'
 import { pasa } from './derived.ts'
 import type { Space } from '../engine/types.ts'
@@ -198,16 +198,25 @@ describe('alInicio (Esc)', () => {
   })
 })
 
-describe('Color «Grupo» y Stats', () => {
-  it('elegir el color por grupo pone las Stats en la jerarquía Grupo; los demás colores no las mueven', () => {
-    const s = useApp.getState()
-    s.set({ colorBy: 'categoria', stats: { ...s.stats, dim: 'edificio', expandir: true } })
-    useApp.getState().set({ colorBy: 'grupo' })
-    expect(useApp.getState().stats).toMatchObject({ dim: 'grupo', expandir: false })
-    useApp.getState().set({ stats: { ...useApp.getState().stats, dim: 'espacio' } })
-    useApp.getState().set({ colorBy: 'grupo' })
-    expect(useApp.getState().stats.dim).toBe('espacio')
-    useApp.getState().set({ colorBy: 'vicerrectoria' })
-    expect(useApp.getState().stats.dim).toBe('espacio')
+describe('«Color» y Stats', () => {
+  it('cambiar el color pone las Stats en su jerarquía; volver a elegir el mismo no las mueve', () => {
+    const casos: [ColorBy, StatsDim, boolean][] = [
+      ['grupo', 'grupo', false],
+      ['categoria', 'espacio', false],
+      ['edificio', 'edificio', false],
+      ['vicerrectoria', 'organizacion', false],
+      ['direccion', 'organizacion', true],
+      ['validacion', 'leyenda', false],
+      ['personas', 'leyenda', false],
+      ['ppp', 'leyenda', false],
+    ]
+    for (const [color, dim, expandir] of casos) {
+      useApp.getState().set({ colorBy: color === 'grupo' ? 'categoria' : 'grupo' })
+      useApp.getState().set({ colorBy: color })
+      expect(useApp.getState().stats, color).toMatchObject({ dim, expandir })
+    }
+    useApp.getState().set({ stats: { ...useApp.getState().stats, dim: 'edificio' } })
+    useApp.getState().set({ colorBy: 'ppp' })
+    expect(useApp.getState().stats.dim).toBe('edificio')
   })
 })

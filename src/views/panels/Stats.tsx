@@ -3,14 +3,15 @@
 // personas. Clic en un elemento: entra a él (y filtra todo el tablero); ↑ sube un nivel; ⇊ muestra todo el siguiente
 // nivel a la vez. Ctrl/⌘ + clic: suma o quita el elemento sin entrar (filtro cruzado).
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from 'react'
-import { useApp, type StatsDim, type StatsGrafica, type StatsMedida } from '../../state/store.ts'
-import { pasa, useVista } from '../../state/derived.ts'
+import { useApp, type ColorBy, type FiltroKey, type StatsDim, type StatsGrafica, type StatsMedida } from '../../state/store.ts'
+import { pasa, useLeyendaFiltro, useVista } from '../../state/derived.ts'
 import { PAR, estadoPadre, padreEnFoco, toggleHijo, togglePadre } from '../../state/seleccion.ts'
-import { arbol, SIN_DATO, type Nodo } from '../../engine/jerarquia.ts'
+import { arbol, arbolPor, SIN_DATO, type Nodo } from '../../engine/jerarquia.ts'
+import type { Space } from '../../engine/types.ts'
 import { CD_NO_APLICA } from '../../engine/ocupacion.ts'
 import { fmt } from '../../engine/format.ts'
 import { ordenEdificios, ordenNivel } from '../../engine/params.ts'
-import { catVar, colorGrupo, edificioVar, nombreEdificio, ordenCategoria, paletaGrupos, paletaVicerrectorias } from '../colors.ts'
+import { catVar, colorGrupo, edificioVar, esquema, nombreEdificio, ordenCategoria, paletaGrupos, paletaVicerrectorias } from '../colors.ts'
 import { BotonIcono, Icon, Segmented } from '../controls.tsx'
 import { useEncuadre } from '../scene/Viewport3D.tsx'
 
@@ -20,6 +21,11 @@ const DIMS: { value: StatsDim; label: string; padre: string; hijo: string; todos
   { value: 'edificio', label: 'Edificio', padre: 'Edificio', hijo: 'Nivel', todos: 'Todos los edificios' },
   { value: 'grupo', label: 'Grupo', padre: 'Grupo', hijo: 'Tipo de espacio', todos: 'Todos los grupos' },
 ]
+
+/** Colores sin jerarquía propia: las Stats agrupan por las clases de su leyenda (las mismas del 3D) › Tipo de espacio. */
+const NOMBRE_LEYENDA: Partial<Record<ColorBy, string>> = { ppp: 'Persona : puesto', personas: 'Personas', validacion: 'Validación' }
+/** Las personas sin espacio conocido no tienen color: van juntas en su propio elemento. */
+const SIN_UBICAR = 'Personas sin espacio ubicado'
 
 /** Un elemento de la gráfica: un nodo con su color, si está elegido y si se atenúa. */
 interface Marca {
@@ -44,18 +50,53 @@ export function Stats() {
   const set = useApp((s) => s.set)
   const enfocar = useApp((s) => s.enfocar)
   const setStats = (x: Partial<typeof st>) => set({ stats: { ...st, ...x } })
-  const dim = DIMS.find((d) => d.value === st.dim)!
-  const [pk, hk] = PAR[st.dim]
+  const colorBy = useApp((s) => s.colorBy)
+  const params = useApp((s) => s.params)
+  const lfFiltro = useLeyendaFiltro()
+  const lfColores = useMemo(() => lfFiltro ?? [], [lfFiltro])
+  // la jerarquía de la leyenda solo existe con un color sin jerarquía propia
+  const nombreLeyenda = NOMBRE_LEYENDA[colorBy]
+  const dimSt: StatsDim = st.dim === 'leyenda' && !nombreLeyenda ? 'espacio' : st.dim
+  const dims = nombreLeyenda
+    ? [...DIMS, { value: 'leyenda' as const, label: nombreLeyenda, padre: nombreLeyenda, hijo: 'Tipo de espacio', todos: `Todo (${nombreLeyenda.toLowerCase()})` }]
+    : DIMS
+  const dim = dims.find((d) => d.value === dimSt)!
+  const [pk, hk]: [FiltroKey, FiltroKey] = dimSt === 'leyenda' ? ['categoria', 'tipo'] : PAR[dimSt]
+
+  // leyenda del color: cada espacio en la clase de su color (la misma de la leyenda del 3D)
+  const esqLeyenda = useMemo(() => (dimSt === 'leyenda' ? esquema(colorBy, v.pr.spaces, v.pr.people, params) : null), [dimSt, colorBy, v.pr, params])
+  const claseDe = useMemo(() => {
+    if (!esqLeyenda) return null
+    const porColor = new Map(esqLeyenda.leyenda.map((l) => [l.color, l.etiqueta]))
+    return (s: Space) => porColor.get(esqLeyenda.color(s)) ?? SIN_DATO
+  }, [esqLeyenda])
+  // las personas sin espacio, en un gris que ninguna de esas leyendas usa
+  const colorDeClase = (p: string) => esqLeyenda?.leyenda.find((l) => l.etiqueta === p)?.color ?? 'var(--ink-tertiary)'
+  const ordenClase = (p: string) => {
+    const i = esqLeyenda?.leyenda.findIndex((l) => l.etiqueta === p) ?? -1
+    return i < 0 ? 99 : i
+  }
 
   // la gráfica no se filtra por su propia jerarquía: así los hermanos siguen a la vista (se atenúan, no desaparecen)
   const nodos = useMemo(() => {
     const qq = q.trim().toLowerCase()
+    if (dimSt === 'leyenda') {
+      if (!claseDe) return []
+      // solo el tipo es de esta jerarquía (la clase sale del color, no de un filtro)
+      const base = v.pr.spaces.filter((s) => pasa(s, f, qq, soloVer, ['tipo']))
+      return arbolPor(
+        base,
+        v.pr.people,
+        v.grupos,
+        (s) => [[claseDe(s), s.nombre || SIN_DATO, 1]],
+        (x) => (x.sp ? [claseDe(x.sp), x.sp.nombre || SIN_DATO] : [SIN_UBICAR, SIN_DATO]),
+      )
+    }
     const base = v.pr.spaces.filter((s) => pasa(s, f, qq, soloVer, [pk, hk]))
-    return arbol(st.dim, base, v.pr.people, v.grupos)
-  }, [v.pr, v.grupos, f, q, soloVer, st.dim, pk, hk])
+    return arbol(dimSt, base, v.pr.people, v.grupos)
+  }, [v.pr, v.grupos, f, q, soloVer, dimSt, pk, hk, claseDe])
 
   const pal = useMemo(() => paletaVicerrectorias(v.pr.people), [v.pr])
-  const params = useApp((s) => s.params)
   // los mismos tonos que «Color: Grupo» y «Ocupación por grupo»
   const palGrupos = useMemo(() => paletaGrupos(v.pr.spaces, params), [v.pr, params])
   const etiquetaNivel = useMemo(() => {
@@ -65,25 +106,42 @@ export function Stats() {
   }, [v.pr])
 
   const colorPadre = (p: string) =>
-    st.dim === 'espacio' ? catVar(p) : st.dim === 'edificio' ? edificioVar(p) : st.dim === 'grupo' ? (p === SIN_DATO ? 'var(--cat-pv)' : colorGrupo(p, palGrupos)) : p === SIN_DATO || p === 'Por validar' ? 'var(--cat-pv)' : (pal.get(p) ?? 'var(--cat-out)')
-  const etiquetaPadre = (p: string) => (st.dim === 'edificio' ? nombreEdificio(p) : st.dim === 'grupo' && p === CD_NO_APLICA ? 'Sin grupo (no aplica)' : p)
-  const etiquetaHijo = (n: Nodo) => (st.dim === 'edificio' ? (etiquetaNivel.get(n.key) ?? n.nombre) : n.nombre)
+    dimSt === 'leyenda' ? colorDeClase(p) : dimSt === 'espacio' ? catVar(p) : dimSt === 'edificio' ? edificioVar(p) : dimSt === 'grupo' ? (p === SIN_DATO ? 'var(--cat-pv)' : colorGrupo(p, palGrupos)) : p === SIN_DATO || p === 'Por validar' ? 'var(--cat-pv)' : (pal.get(p) ?? 'var(--cat-out)')
+  const etiquetaPadre = (p: string) => (dimSt === 'edificio' ? nombreEdificio(p) : dimSt === 'grupo' && p === CD_NO_APLICA ? 'Sin grupo (no aplica)' : p)
+  const etiquetaHijo = (n: Nodo) => (dimSt === 'edificio' ? (etiquetaNivel.get(n.key) ?? n.nombre) : n.nombre)
   const ordenPadres = (a: Nodo, b: Nodo) =>
-    st.dim === 'espacio'
+    dimSt === 'espacio'
       ? ordenCategoria(a.key) - ordenCategoria(b.key)
-      : st.dim === 'edificio'
+      : dimSt === 'edificio'
       ? ordenEdificios(a.key, b.key)
+      : dimSt === 'leyenda'
+      ? ordenClase(a.key) - ordenClase(b.key)
       : valor(b, st.medida) - valor(a, st.medida)
-  const ordenHijos = (a: Nodo, b: Nodo) => (st.dim === 'edificio' ? ordenNivel(a.nombre) - ordenNivel(b.nombre) : valor(b, st.medida) - valor(a, st.medida) || a.nombre.localeCompare(b.nombre))
+  const ordenHijos = (a: Nodo, b: Nodo) => (dimSt === 'edificio' ? ordenNivel(a.nombre) - ordenNivel(b.nombre) : valor(b, st.medida) - valor(a, st.medida) || a.nombre.localeCompare(b.nombre))
 
   // ¿dentro de qué padre está el drill?
-  const foco = st.dim === 'edificio' ? (f.edificio.length === 1 ? f.edificio[0] : null) : padreEnFoco(f, pk, hk)
+  const foco =
+    dimSt === 'edificio'
+      ? f.edificio.length === 1
+        ? f.edificio[0]
+        : null
+      : dimSt === 'leyenda'
+      ? lfColores.length === 1
+        ? (esqLeyenda?.leyenda.find((l) => l.color === lfColores[0])?.etiqueta ?? null)
+        : null
+      : padreEnFoco(f, pk, hk)
   const nodoFoco = foco ? nodos.find((n) => n.key === foco) : undefined
   const nivel: 0 | 1 | 'todo' = nodoFoco ? 1 : st.expandir ? 'todo' : 0
 
-  const padreOn = (p: string) => (st.dim === 'edificio' ? f.edificio.includes(p) : estadoPadre(f, pk, hk, p) !== 'off')
+  const padreOn = (p: string) =>
+    dimSt === 'edificio' ? f.edificio.includes(p) : dimSt === 'leyenda' ? lfColores.includes(colorDeClase(p)) : estadoPadre(f, pk, hk, p) !== 'off'
   // un hijo está elegido si se eligió él (no basta con estar dentro del padre del drill)
-  const hijoElegido = (n: Nodo) => (st.dim === 'edificio' ? f.edificio.includes(n.padre!) && f.nivel.includes(n.nombre) : f[hk].includes(n.key))
+  const hijoElegido = (n: Nodo) =>
+    dimSt === 'edificio'
+      ? f.edificio.includes(n.padre!) && f.nivel.includes(n.nombre)
+      : dimSt === 'leyenda'
+      ? padreOn(n.padre!) && f.tipo.some((k) => k.slice(k.indexOf('|') + 1) === n.nombre)
+      : f[hk].includes(n.key)
 
   const marcas: Marca[] = useMemo(() => {
     const hijosDe = (p: Nodo, color: string): Marca[] => {
@@ -107,7 +165,7 @@ export function Stats() {
     })
     // las funciones de arriba dependen solo de lo listado
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodos, nivel, nodoFoco, f, st.dim, st.medida, pal, palGrupos, etiquetaNivel])
+  }, [nodos, nivel, nodoFoco, f, dimSt, st.medida, pal, palGrupos, etiquetaNivel, lfColores, esqLeyenda])
 
   const total = marcas.reduce((t, m) => ({ area: t.area + m.n.area, personas: t.personas + m.n.personas, puestos: t.puestos + m.n.puestos }), { area: 0, personas: 0, puestos: 0 })
 
@@ -118,7 +176,7 @@ export function Stats() {
     clicEnMarca.current = true
     const multi = !!(e?.ctrlKey || e?.metaKey || e?.shiftKey)
     const n = m.n
-    if (st.dim === 'edificio') {
+    if (dimSt === 'edificio') {
       if (!n.padre) {
         if (multi) {
           const ed = f.edificio.includes(n.key) ? f.edificio.filter((x) => x !== n.key) : [...f.edificio, n.key]
@@ -131,6 +189,20 @@ export function Stats() {
       if (!mismo) enfocar(n.padre)
       const fs = useApp.getState().filtros
       return set({ filtros: { ...fs, nivel: niveles }, ...(niveles.length === 1 ? { planta: { edificio: n.padre, nivel: niveles[0] } } : {}) })
+    }
+    if (dimSt === 'leyenda') {
+      // la clase es un filtro de la leyenda (el mismo que el clic en la leyenda del 3D); el tipo, el filtro de tipo
+      const leyenda = (cs: string[]) => (cs.length ? { colorBy, colores: cs } : null)
+      if (!n.padre) {
+        const c = colorDeClase(n.key)
+        const cs = multi ? (lfColores.includes(c) ? lfColores.filter((x) => x !== c) : [...lfColores, c]) : [c]
+        return set({ leyendaFiltro: leyenda(cs), filtros: { ...f, tipo: [] } })
+      }
+      const claves = [...new Set(v.pr.spaces.filter((s) => s.nombre === n.nombre).map((s) => `${s.categoria}|${s.nombre}`))]
+      const tipo = hijoElegido(n) ? f.tipo.filter((k) => !claves.includes(k)) : multi ? [...f.tipo, ...claves] : claves
+      set({ leyendaFiltro: leyenda([colorDeClase(n.padre)]), filtros: { ...f, tipo } })
+      useEncuadre.getState().pedir({ tipo: 'visibles' })
+      return
     }
     if (!n.padre) return set({ filtros: multi ? togglePadre(f, pk, hk, n.key) : { ...f, [pk]: [n.key], [hk]: [] } })
     // un hijo (el nivel más fino): la cámara se acerca a los espacios que quedan
@@ -146,10 +218,11 @@ export function Stats() {
     return set({ filtros: { ...f, [pk]: [], [hk]: [n.key] } })
   }
   const subir = () => {
-    if (st.dim === 'edificio') {
+    if (dimSt === 'edificio') {
       enfocar(null)
       set({ filtros: { ...useApp.getState().filtros, nivel: [] } })
-    } else set({ filtros: { ...f, [pk]: [], [hk]: [] } })
+    } else if (dimSt === 'leyenda') set({ leyendaFiltro: null, filtros: { ...f, tipo: [] } })
+    else set({ filtros: { ...f, [pk]: [], [hk]: [] } })
     if (st.expandir) setStats({ expandir: false })
   }
   // clic en un lugar vacío de Stats (no en un elemento, fila ni control): vuelve a todo, sin aislar nada
@@ -160,7 +233,8 @@ export function Stats() {
     if ((e.target as HTMLElement).closest('button, a, input, select, label, [role="radio"], [role="button"], [role="tab"]')) return
     subir()
   }
-  const hayFiltro = st.dim === 'edificio' ? f.edificio.length + f.nivel.length > 0 : f[pk].length + f[hk].length > 0
+  const hayFiltro =
+    dimSt === 'edificio' ? f.edificio.length + f.nivel.length > 0 : dimSt === 'leyenda' ? lfColores.length + f.tipo.length > 0 : f[pk].length + f[hk].length > 0
 
   const [tip, setTip] = useState<{ m: Marca; x: number; y: number } | null>(null)
   const caja = useRef<HTMLDivElement>(null)
@@ -178,7 +252,7 @@ export function Stats() {
         <h2 id="h-stats" className="eyebrow">
           Stats
         </h2>
-        <Segmented label="Jerarquía" size="sm" value={st.dim} onChange={(d) => set({ stats: { ...st, dim: d, expandir: false } })} options={DIMS.map((d) => ({ value: d.value, label: d.label, title: `${d.padre} › ${d.hijo}` }))} />
+        <Segmented label="Jerarquía" size="sm" wrap value={dimSt} onChange={(d) => set({ stats: { ...st, dim: d, expandir: false } })} options={dims.map((d) => ({ value: d.value, label: d.label, title: `${d.padre} › ${d.hijo}` }))} />
       </header>
 
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -254,7 +328,8 @@ export function Stats() {
 
       <p className="mt-2 text-caption text-ink-tertiary">
         Clic en un elemento: {nivel === 0 ? `entra a ${dim.padre.toLowerCase()} y filtra el tablero` : 'lo elige y filtra el tablero'} · Ctrl/⌘ + clic: suma varios · % = parte del área mostrada
-        {st.dim === 'organizacion' && '. Un espacio compartido se reparte en partes iguales; las personas cuentan en la vicerrectoría y dirección de su fila de la capa Empleados'}
+        {dimSt === 'organizacion' && '. Un espacio compartido se reparte en partes iguales; las personas cuentan en la vicerrectoría y dirección de su fila de la capa Empleados'}
+        {dimSt === 'leyenda' && '. Las clases son las de la leyenda del modelo; las personas cuentan en el espacio donde están ubicadas (las demás, en «Personas sin espacio ubicado»)'}
         .
       </p>
     </section>

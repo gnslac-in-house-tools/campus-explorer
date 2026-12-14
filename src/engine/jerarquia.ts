@@ -47,6 +47,38 @@ function partes(dim: Dim, s: Space): [string, string, number][] {
  * espacio, en su grupo (la sub-rama de su fila) y en el tipo de su espacio si se conoce.
  */
 export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<string>): Nodo[] {
+  // el grupo de una persona (la sub-rama de su fila) se escribe a veces distinto que el del espacio: se junta con él
+  const grupoEspacio = new Map<string, string>()
+  if (dim === 'grupo') for (const s of spaces) grupoEspacio.set(llaveGrupo(s.grupoPersonal), s.grupoPersonal)
+  return arbolPor(
+    spaces,
+    people,
+    grupos,
+    (s) => partes(dim, s),
+    (x, s) =>
+      dim === 'organizacion'
+        ? [x.vicerrectoria || SIN_DATO, x.direccion || SIN_DATO]
+        : dim === 'edificio'
+        ? [s.edificio, s.nivel || SIN_DATO]
+        : dim === 'grupo'
+        ? [x.grupo ? (grupoEspacio.get(llaveGrupo(x.grupo)) ?? x.grupo) : SIN_DATO, x.sp?.nombre || SIN_DATO]
+        : x.sp
+        ? [x.sp.categoria, x.sp.nombre || SIN_DATO]
+        : [SIN_DATO, SIN_DATO],
+  )
+}
+
+/**
+ * El árbol con cualquier clasificación: `deEspacio` reparte cada espacio entre [padre, hijo, peso]; `dePersona` pone a
+ * cada persona (con el espacio de su nivel) en [padre, hijo]. Lo usan las jerarquías fijas y la de la leyenda del color.
+ */
+export function arbolPor(
+  spaces: Space[],
+  people: Person[],
+  grupos: Set<string> | undefined,
+  deEspacio: (s: Space) => [string, string, number][],
+  dePersona: (x: Person, nivel: Space) => [string, string],
+): Nodo[] {
   const P = new Map<string, Nodo & { m: Map<string, Nodo> }>()
   const nodo = (p: string, h: string) => {
     let a = P.get(p)
@@ -62,7 +94,7 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
     return [a, b] as const
   }
   for (const s of spaces) {
-    for (const [p, h, w] of partes(dim, s)) {
+    for (const [p, h, w] of deEspacio(s)) {
       const [a, b] = nodo(p, h)
       if (s.cuentaArea) {
         a.area += s.area * w
@@ -72,23 +104,10 @@ export function arbol(dim: Dim, spaces: Space[], people: Person[], grupos?: Set<
       b.puestos += s.puestos * w
     }
   }
-  // el grupo de una persona (la sub-rama de su fila) se escribe a veces distinto que el del espacio: se junta con él
-  const grupoEspacio = new Map<string, string>()
-  if (dim === 'grupo') for (const s of spaces) grupoEspacio.set(llaveGrupo(s.grupoPersonal), s.grupoPersonal)
   // una persona cuenta si su nivel tiene espacios visibles (ver personasVisibles), una sola vez
   const niveles = nivelesVisibles(spaces)
   for (const x of personasVisibles(spaces, people, grupos, niveles)) {
-    const s = niveles.get(nivelDePersona(x))!
-    const [p, h] =
-      dim === 'organizacion'
-        ? [x.vicerrectoria || SIN_DATO, x.direccion || SIN_DATO]
-        : dim === 'edificio'
-        ? [s.edificio, s.nivel || SIN_DATO]
-        : dim === 'grupo'
-        ? [x.grupo ? (grupoEspacio.get(llaveGrupo(x.grupo)) ?? x.grupo) : SIN_DATO, x.sp?.nombre || SIN_DATO]
-        : x.sp
-        ? [x.sp.categoria, x.sp.nombre || SIN_DATO]
-        : [SIN_DATO, SIN_DATO]
+    const [p, h] = dePersona(x, niveles.get(nivelDePersona(x))!)
     const [a, b] = nodo(p, h)
     a.personas++
     b.personas++

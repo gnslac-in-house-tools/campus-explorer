@@ -31,8 +31,23 @@ export type Vista = 'dividida' | '3d' | 'planta'
 /** nivel: código de nivel (N1, NSO…), el mismo en todos los edificios; tipo: el Nombre del espacio (Oficina individual…). */
 /** grupo: personas del grupo en el nivel; grupoEsp y grupoTipo: el grupo de personal del espacio y «grupo|tipo» (Stats por grupo). */
 export type FiltroKey = 'edificio' | 'nivel' | 'categoria' | 'tipo' | 'vicerrectoria' | 'direccion' | 'grupo' | 'grupoEsp' | 'grupoTipo' | 'tipologia' | 'reservable' | 'validacion'
-/** Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel, Grupo › Tipo de espacio. */
-export type StatsDim = 'espacio' | 'organizacion' | 'edificio' | 'grupo'
+/**
+ * Jerarquías de los Stats: Categoría › Tipo de espacio, Vicerrectoría › Dirección, Edificio › Nivel, Grupo › Tipo de
+ * espacio y, para los colores sin jerarquía propia (Persona : puesto, Personas, Validación), la leyenda del color › Tipo.
+ */
+export type StatsDim = 'espacio' | 'organizacion' | 'edificio' | 'grupo' | 'leyenda'
+
+/** La jerarquía de los Stats que corresponde a cada «Color» (Dirección: Vicerrectoría › Dirección ya desplegada). */
+export const STATS_DE_COLOR: Record<ColorBy, { dim: StatsDim; expandir: boolean }> = {
+  categoria: { dim: 'espacio', expandir: false },
+  edificio: { dim: 'edificio', expandir: false },
+  vicerrectoria: { dim: 'organizacion', expandir: false },
+  direccion: { dim: 'organizacion', expandir: true },
+  grupo: { dim: 'grupo', expandir: false },
+  ppp: { dim: 'leyenda', expandir: false },
+  personas: { dim: 'leyenda', expandir: false },
+  validacion: { dim: 'leyenda', expandir: false },
+}
 export type StatsGrafica = 'treemap' | 'donut' | 'barras'
 export type StatsMedida = 'area' | 'personas'
 /** Nodo elegido en el árbol de la ventana de datos. */
@@ -535,8 +550,8 @@ export const useApp = create<State>((set, get) => {
     alInicio() {
       set({ filtros: FILTROS_VACIOS, busqueda: '', leyendaFiltro: null, planta: { edificio: null, nivel: null } })
     },
-    // elegir «Color: Grupo» lleva las Stats a la jerarquía Grupo (el resto de los colores no las mueve)
-    set: (s) => set((prev) => (s.colorBy === 'grupo' && prev.colorBy !== 'grupo' ? { ...s, stats: { ...(s.stats ?? prev.stats), dim: 'grupo', expandir: false } } : s)),
+    // cambiar de «Color» lleva las Stats a su jerarquía (ver STATS_DE_COLOR)
+    set: (s) => set((prev) => (s.colorBy && s.colorBy !== prev.colorBy ? { ...s, stats: { ...(s.stats ?? prev.stats), ...STATS_DE_COLOR[s.colorBy] } } : s)),
   }
 })
 
