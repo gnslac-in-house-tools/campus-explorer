@@ -287,7 +287,7 @@ function Cuerpo() {
           style={anilloFoco(foco)}
         >
           <PestanasPanel />
-          <EtiquetaFoco variante="barra" />
+          {tab !== 'recorridos' && <EtiquetaFoco variante="barra" />}
           {tab === 'vicerrectorias' ? <VicerrectoriasPanel /> : tab === 'empleados' ? <EmpleadosPanel /> : tab === 'recorridos' ? <RecorridosPanel /> : <ModeloPanel />}
         </aside>
         <Calculadora />

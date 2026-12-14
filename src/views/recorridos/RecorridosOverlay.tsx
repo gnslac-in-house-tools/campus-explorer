@@ -13,7 +13,7 @@ export function RecorridosOverlay() {
   const sel = useSelRecorrido()
   if (!esc) return null
   const { modo } = esc
-  const f = sel.sel && esc.u && sel.vista !== 'opp' && sel.vista !== 'mat' ? filasDe(esc.a, esc.u).find((x) => x.destino.id === sel.sel) : null
+  const f = sel.sel && esc.u && sel.vista !== 'opp' ? filasDe(esc.a, esc.u).find((x) => x.destino.id === sel.sel) : null
   return (
     <>
       {modo.titulo && (
@@ -27,6 +27,7 @@ export function RecorridosOverlay() {
         </div>
       )}
       <div className="glass pointer-events-auto absolute bottom-3 right-3 z-10 px-3 py-2 text-caption">
+        <div className="eyebrow mb-1">Minutos a pie</div>
         {BANDAS.map((b) => (
           <div key={b.k} className={`whitespace-nowrap ${b.k > esc.lim ? 'opacity-35' : ''}`}>
             <i className="mr-1.5 inline-block h-[5px] w-5 rounded-[2px] align-middle" style={{ background: BANDA[b.k] }} />

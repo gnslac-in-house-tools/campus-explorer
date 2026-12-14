@@ -199,7 +199,9 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
   }, [cajasFoco, focos, camera, gl])
 
   // capa «Empleados»: el total de cada nivel sobre su losa (solo los niveles con espacios visibles)
-  const conEtiquetas = colorBy === 'personas' && !resaltado
+  const conEtiquetas = colorBy === 'personas' && !resaltado && tab !== 'recorridos'
+  // Recorridos: el modelo queda neutro (el color solo significa minutos en la red)
+  const neutro = tab === 'recorridos'
   const dibujado = useCallback((s: Space) => visibles.has(s.i) && (!focos.length || focos.includes(s.edificio)), [visibles, focos])
 
   const sel = seleccion ? pr.spaces.find((s) => s.guid === seleccion) : null
@@ -239,7 +241,11 @@ function Escena({ vista, onHover }: { vista: ReturnType<typeof useVista>; onHove
         }}
         onPointerOut={() => onHover(null)}
       >
-        <meshStandardMaterial vertexColors flatShading side={THREE.DoubleSide} roughness={0.85} metalness={0} />
+        {neutro ? (
+          <meshStandardMaterial key="neutro" color={cssColor('var(--scene-building)')} transparent opacity={0.5} flatShading side={THREE.DoubleSide} roughness={0.85} metalness={0} />
+        ) : (
+          <meshStandardMaterial key="color" vertexColors flatShading side={THREE.DoubleSide} roughness={0.85} metalness={0} />
+        )}
       </mesh>
       <lineSegments geometry={malla.aristas}>
         <lineBasicMaterial color={edge} transparent opacity={atenuar ? 0.2 : 0.35} />
