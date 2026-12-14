@@ -185,12 +185,24 @@ export function nodoMasCercano(red: Red, x: number, y: number): { nodo: number; 
   return { nodo, dist }
 }
 
-export function dijkstra(red: Red, origen: number): { dist: Float64Array; prev: Int32Array } {
+export interface Arbol {
+  /** Metros desde el origen hasta cada nodo (Infinity: sin camino). */
+  dist: Float64Array
+  /** Nodo anterior en el camino más corto (−1 en el origen). */
+  prev: Int32Array
+}
+
+export function dijkstra(red: Red, origen: number): Arbol {
+  return dijkstraVarios(red, [[origen, 0]])
+}
+
+/** Varias fuentes a la vez, cada una con una distancia de salida (m): la más cercana de todas a cada nodo. */
+export function dijkstraVarios(red: Red, fuentes: [number, number][]): Arbol {
   const n = red.nodos.length
   const dist = new Float64Array(n).fill(Infinity)
   const prev = new Int32Array(n).fill(-1)
   const hecho = new Uint8Array(n)
-  dist[origen] = 0
+  for (const [k, d] of fuentes) if (k >= 0 && d < dist[k]) dist[k] = d
   // la red es chica (cientos de nodos): sin montículo
   for (;;) {
     let u = -1
@@ -341,6 +353,11 @@ export interface Ruta {
 
 export interface ResultadoRecorridos {
   red: Red
+  /** Nodo de la red de cada base y de cada destino exterior (−1: desconectado). */
+  nodoBase: Map<string, number>
+  nodoDestino: Map<string, number>
+  /** Camino más corto desde cada base conectada a todos los nodos. */
+  arboles: Map<string, Arbol>
   bases: Base[]
   destinos: Destino[]
   rutas: Ruta[]
@@ -365,13 +382,17 @@ export function calcularRecorridos(a: ArchivoRecorridos, p: ParamsRecorridos): R
   }
   const nodoBase = new Map(bases.map((b) => [b.id, conectar(b.id, b.x, b.y)]))
   const nodoDestino = new Map(destinos.filter((d) => !d.edificio).map((d) => [d.id, conectar(d.id, d.x, d.y)]))
+  const arboles = new Map<string, Arbol>()
+  for (const b of bases) {
+    const n0 = nodoBase.get(b.id) ?? -1
+    if (n0 >= 0) arboles.set(b.id, dijkstra(red, n0))
+  }
   const rutas: Ruta[] = []
   for (const b of bases) {
     if (!b.poblaciones.length) continue
     if (b.nivel === null) avisos.push(`${b.nombre}: sin nivel de trabajo representativo; se toma planta baja`)
     const nivel = b.nivel ?? p.pb
-    const n0 = nodoBase.get(b.id) ?? -1
-    const dj = n0 >= 0 ? dijkstra(red, n0) : null
+    const dj = arboles.get(b.id) ?? null
     for (const pob of b.poblaciones)
       for (const d of destinos) {
         if (d.apagado) continue
@@ -411,7 +432,7 @@ export function calcularRecorridos(a: ArchivoRecorridos, p: ParamsRecorridos): R
   }
   // uno por tipo: en un empate de minutos, el de menor distancia
   for (const porTipo of masCercanosPorTipo(rutas).values()) for (const r of porTipo.values()) r.masCercano = true
-  return { red, bases, destinos, rutas, avisos: [...new Set(avisos)], params: p }
+  return { red, nodoBase, nodoDestino, arboles, bases, destinos, rutas, avisos: [...new Set(avisos)], params: p }
 }
 
 /** Por «POBLACION:ORIGEN», la ruta más corta (en minutos) de cada tipo de destino. */

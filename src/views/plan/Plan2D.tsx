@@ -485,17 +485,22 @@ export function Plan2D() {
                   />
                 )
               })}
-              {todas.map((s) => (
-                <path
-                  key={s.guid}
-                  d={triPath(s.tris)}
-                  fill={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
-                  stroke={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
-                  strokeWidth={u * 0.3}
-                  opacity={visibles.has(s.i) ? (hover?.tipo === 'edificio' && hover.e !== s.edificio ? 0.55 : 0.95) : porLeyenda ? 0.5 : 0.16}
-                />
-              ))}
-              {[...etiquetas.entries()].map(([e, c]) => (
+              {/* en Recorridos la planta es el plano de sitio neutro: el color solo significa minutos */}
+              {todas.map((s) =>
+                tab === 'recorridos' ? (
+                  <path key={s.guid} d={triPath(s.tris)} fill="var(--fill)" stroke="var(--fill)" strokeWidth={u * 0.3} opacity={0.55} />
+                ) : (
+                  <path
+                    key={s.guid}
+                    d={triPath(s.tris)}
+                    fill={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
+                    stroke={visibles.has(s.i) || !porLeyenda ? colorDe(s) : 'var(--fill)'}
+                    strokeWidth={u * 0.3}
+                    opacity={visibles.has(s.i) ? (hover?.tipo === 'edificio' && hover.e !== s.edificio ? 0.55 : 0.95) : porLeyenda ? 0.5 : 0.16}
+                  />
+                ),
+              )}
+              {tab !== 'recorridos' && [...etiquetas.entries()].map(([e, c]) => (
                 <text
                   key={`l${e}`}
                   x={c.x}

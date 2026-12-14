@@ -17,6 +17,7 @@ import { VicerrectoriasPanel } from './views/panels/VicerrectoriasPanel.tsx'
 import { EmpleadosPanel, useHayEmpleados } from './views/panels/EmpleadosPanel.tsx'
 import { Calculadora } from './views/panels/Calculadora.tsx'
 import { RecorridosPanel } from './views/panels/RecorridosPanel.tsx'
+import { RecorridosOverlay } from './views/recorridos/RecorridosOverlay.tsx'
 import { IndicadorGuardado, PanelCarpeta } from './views/Fuentes.tsx'
 import { BotonAvisos } from './views/Avisos.tsx'
 import { SelloDatos } from './views/SelloDatos.tsx'
@@ -212,7 +213,9 @@ function PestanasPanel() {
     { value: 'recorridos', label: 'Recorridos', title: 'Minutos caminando desde cada base a estacionamiento, aulas, alimentos, salud y accesos' },
     { value: 'escenarios', label: 'Escenarios', disabled: true, title: 'Pendiente: los tres escenarios de regreso se definen con el cliente' },
   ]
-  const ir = (t: Tab) => set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : { tab: t })
+  // Recorridos se lee en planta (lámina de movilidad); el 3D sigue a un clic en la barra del visor
+  const ir = (t: Tab) =>
+    set(t === 'vicerrectorias' ? { tab: t, colorBy: 'vicerrectoria' } : t === 'empleados' ? { tab: t, colorBy: 'personas' } : t === 'recorridos' ? { tab: t, vista: 'planta' } : { tab: t })
   return (
     <nav aria-label="Pestañas" className="sticky top-0 z-20 box-content flex h-[var(--alto-barra-visor)] shrink-0 border-b border-separator bg-panel-sunken">
       <div role="tablist" aria-label="Pestañas" className="flex min-w-0 flex-1">
@@ -273,7 +276,7 @@ function Cuerpo() {
                 <Controles3D />
               </>
             )}
-            <ViewportOverlay />
+            {tab === 'recorridos' ? <RecorridosOverlay /> : <ViewportOverlay />}
             <FichaFlotante />
           </div>
         </main>
